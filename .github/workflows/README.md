@@ -1,6 +1,6 @@
 # Workflows
 
-Two workflows live here. `ci.yaml` is the merge gate every pull request must pass. `release.yaml` publishes versioned service images and cuts the stack tag.
+Three workflows live here. `ci.yaml` is the merge gate every pull request must pass. `release.yaml` publishes versioned service images and cuts the stack tag. `owasp.yaml` runs the dependency scan on a schedule.
 
 ## Triggers
 
@@ -10,6 +10,7 @@ Two workflows live here. `ci.yaml` is the merge gate every pull request must pas
 | `ci.yaml` | `workflow_dispatch` | Full pipeline, no path filtering. Manual run from the Actions tab. |
 | `ci.yaml` | `workflow_call` from `release.yaml` | Full pipeline, no path filtering. The release gate. |
 | `release.yaml` | `workflow_dispatch` with service booleans | Builds and pushes only the ticked services. |
+| `owasp.yaml` | `schedule` (`0 4 * * *`) and `workflow_dispatch` | Daily OWASP dependency scan. Not a pull request check. |
 
 `ready_for_review` is deliberately absent from `ci.yaml`. A draft already raises `opened` and `synchronize`, so the head commit is tested before it is marked ready.
 
@@ -24,9 +25,14 @@ Concurrency is one in-flight run per pull request. A new push cancels the supers
 | `dockerfile-parity` | Always | Runs `config/scripts/check-dockerfile-parity.sh`. Fails when a Gradle module is missing from a Dockerfile `COPY` list. Takes seconds. |
 | `build-and-test` | `backend == true` | Builds and tests only the affected modules (`:<service>:build`). A `sky-common`, `buildSrc`, catalogue, or wrapper change builds everything. Skipped entirely on a docs-only pull request. |
 | `e2e-collection` | After `build-and-test` | Builds the five service images from their Dockerfiles, starts the compose stack, runs the Bruno collection. Skipped when `build-and-test` is skipped. |
-| `owasp-dependency-check` | `pull_request` and `backend == true` | Runs `dependencyCheckAggregate`. Skipped on docs-only. |
 | `validate-contract` | Non-PR, or `contracts == true` | Lints `docs/api/contract/openapi.yaml` with redocly. Skipped on docs-only. |
 | `client-freshness` | Non-PR, or `contracts`/`frontend` changed | Regenerates the Angular client and diffs against the committed one. Skipped on docs-only. |
+
+## Scheduled scans
+
+| Workflow | Job | Runs when | What it checks |
+|---|---|---|---|
+| `owasp.yaml` | `owasp-dependency-check` | `schedule` (`0 4 * * *`) and `workflow_dispatch` | Runs `dependencyCheckAggregate` and fails on CVSS 7.0 or higher, from the root Gradle config. No NVD API key is required, and the Gradle and dependency-check data are cached under a `owasp-` key. Timeout 120 minutes. |
 
 ## Docs-only fast path
 

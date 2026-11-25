@@ -36,9 +36,9 @@ jobs:
   # Path-filtered change detection so untouched modules skip their build and
   # test. A docs-only pull request (only markdown, docs/, openspec/, e2e
   # runbooks) sets backend=false, which skips build-and-test and, through it,
-  # e2e-collection and the OWASP scan, so the run finishes in under two
-  # minutes. A non-pull_request trigger (workflow_dispatch, workflow_call from
-  # release.yaml) always reports backend=true so a release never skips.
+  # e2e-collection, so the run finishes in under two minutes. A non-pull_request
+  # trigger (workflow_dispatch, workflow_call from release.yaml) always reports
+  # backend=true so a release never skips.
   detect-changes:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -547,32 +547,6 @@ jobs:
         if: always()
         run: |
           docker compose -p sky-e2e -f config/docker/docker-compose.ci.yaml down -v --remove-orphans --timeout 20
-
-  owasp-dependency-check:
-    if: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.backend == 'true' }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    needs: [verify-changelog, detect-changes]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up JDK 25
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          distribution: temurin
-          java-version: '25'
-      - name: Cache Gradle packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-      - name: Run OWASP Dependency Check
-        run: ./apps/backend/gradlew -p apps/backend --console=plain dependencyCheckAggregate
 
   # Lints the hand-written API contract at docs/api/contract/openapi.yaml.
   # It is the only published API document, so the gate is the lint result
