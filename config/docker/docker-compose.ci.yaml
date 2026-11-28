@@ -245,6 +245,7 @@ services:
       KAFKA_PORT: "9092"
       OAUTH2_ISSUER_URI: http://keycloak:8080/realms/sky
       SPRING_PROFILES_ACTIVE: default
+      SKY_NOTIFY_PROXY_SECRET: local-e2e-notify-proxy-secret
       SPRING_DEBUG: INFO
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:5554/actuator/health/readiness || exit 1"]
@@ -277,6 +278,7 @@ services:
       MESSAGE_URI: http://sky-message:5553
       NOTIFY_URI: http://sky-notify:5554
       SPRING_PROFILES_ACTIVE: local
+      SKY_NOTIFY_PROXY_SECRET: local-e2e-notify-proxy-secret
       SPRING_DEBUG: INFO
       GATEWAY_DEBUG: INFO
     healthcheck:

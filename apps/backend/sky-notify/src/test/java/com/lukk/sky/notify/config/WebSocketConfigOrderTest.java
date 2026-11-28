@@ -16,7 +16,7 @@ class WebSocketConfigOrderTest {
         assertThat(java.util.Arrays.asList(WebSocketConfig.class.getInterfaces())).contains(Ordered.class);
         WebSocketConfig config = new WebSocketConfig(
                 new WebSocketAuthChannelInterceptor(new NoOpJwtDecoder()),
-                new GatewayUserHandshakeInterceptor(),
+                new GatewayUserHandshakeInterceptor("test-secret"),
                 "http://localhost:4200");
         assertThat(((Ordered) config).getOrder()).isEqualTo(Ordered.HIGHEST_PRECEDENCE);
     }
@@ -27,7 +27,7 @@ class WebSocketConfigOrderTest {
         // given
         WebSocketConfig config = new WebSocketConfig(
                 new WebSocketAuthChannelInterceptor(new NoOpJwtDecoder()),
-                new GatewayUserHandshakeInterceptor(),
+                new GatewayUserHandshakeInterceptor("test-secret"),
                 "http://localhost:4200");
 
         // when

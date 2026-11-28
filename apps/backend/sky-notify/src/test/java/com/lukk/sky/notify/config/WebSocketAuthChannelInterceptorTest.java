@@ -81,19 +81,54 @@ class WebSocketAuthChannelInterceptorTest {
     }
 
     @Test
-    @DisplayName("accepts CONNECT without bearer when gateway session user is present")
-    void preSend_whenGatewayUserPresentAndNoBearer_thenAccepts() {
+    @DisplayName("accepts CONNECT without bearer when the proxy session is verified and carries a user")
+    void preSend_whenVerifiedProxyUserPresentAndNoBearer_thenAccepts() {
         // given
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
         accessor.setLeaveMutable(true);
         accessor.setSessionAttributes(new java.util.HashMap<>(java.util.Map.of(
-                GatewayUserHandshakeInterceptor.GATEWAY_USER_ATTRIBUTE, PRINCIPAL)));
+                GatewayUserHandshakeInterceptor.GATEWAY_USER_ATTRIBUTE, PRINCIPAL,
+                GatewayUserHandshakeInterceptor.PROXY_VERIFIED_ATTRIBUTE, Boolean.TRUE)));
 
         // when
         interceptor.preSend(message(accessor), channel);
 
         // then
         assertThat(accessor.getUser()).isNotNull();
+        assertThat(accessor.getUser().getName()).isEqualTo(PRINCIPAL);
+    }
+
+    @Test
+    @DisplayName("rejects a session user that was not marked verified by the handshake")
+    void preSend_whenSessionUserIsNotVerified_thenRejects() {
+        // given
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setLeaveMutable(true);
+        accessor.setSessionAttributes(new java.util.HashMap<>(java.util.Map.of(
+                GatewayUserHandshakeInterceptor.GATEWAY_USER_ATTRIBUTE, PRINCIPAL)));
+
+        // when / then
+        assertThatThrownBy(() -> interceptor.preSend(message(accessor), channel))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessageContaining("Missing Bearer token");
+        assertThat(accessor.getUser()).isNull();
+    }
+
+    @Test
+    @DisplayName("validates the Authorization header the ingress injected on the handshake when the frame has none")
+    void preSend_whenSessionCarriesHandshakeAuthorization_thenValidatesIt() {
+        // given
+        given(jwtDecoder.decode(VALID_TOKEN)).willReturn(jwt());
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setLeaveMutable(true);
+        accessor.setSessionAttributes(new java.util.HashMap<>(java.util.Map.of(
+                GatewayUserHandshakeInterceptor.HANDSHAKE_AUTHORIZATION_ATTRIBUTE, "Bearer " + VALID_TOKEN)));
+
+        // when
+        interceptor.preSend(message(accessor), channel);
+
+        // then
+        assertThat(accessor.getUser()).isInstanceOf(JwtAuthenticationToken.class);
         assertThat(accessor.getUser().getName()).isEqualTo(PRINCIPAL);
     }
 

@@ -49,10 +49,7 @@ Allowed origins (CORS): `https://sky.luksarna.com`, `http://localhost:5777`,
 
 Reaching the endpoint works the same way in every environment. Locally, `sky-gateway` passes `/notifyWebsocket/**`
 through to this service, so a client connects at `ws://localhost:5777/notifyWebsocket` through the gateway, or at
-`ws://localhost:5554/notifyWebsocket` straight to the published port. In a local cluster the Helm chart at [../../../config/k8s/helm/service/sky-notify/](../../../config/k8s/helm/service/sky-notify/) templates an Ingress on `/notifyWebsocket` with `pathType: Prefix` and no rewrite, so the same path reaches a browser over `localhost` with the `dev-ssl-cert` secret. The Ingress carries no
-oauth2-proxy auth annotations, because the JWT check belongs on the STOMP `CONNECT` frame and not on the HTTP
-handshake, and it raises `proxy-read-timeout` and `proxy-send-timeout` to 3600 seconds so nginx does not drop an idle
-socket after its default 60.
+`ws://localhost:5554/notifyWebsocket` straight to the published port. In a local cluster the Helm chart at [../../../config/k8s/helm/service/sky-notify/](../../../config/k8s/helm/service/sky-notify/) templates an Ingress on `/notifyWebsocket` with `pathType: Prefix` and no rewrite, so the same path reaches a browser over `localhost` with the `dev-ssl-cert` secret. The Ingress carries the oauth2-proxy `auth-url` and `auth-response-headers` annotations: the session is checked before the upgrade, and the `Authorization` header oauth2-proxy injects is validated by the handshake for the STOMP `CONNECT` frame. It raises `proxy-read-timeout` and `proxy-send-timeout` to 3600 seconds so nginx does not drop an idle socket after its default 60.
 
 ---
 
@@ -60,9 +57,13 @@ socket after its default 60.
 
 All four services validate JWTs themselves through `ResourceServerJwtAutoConfiguration` in `sky-common`, so this one
 is no longer the exception it used to be. What is specific here is where the check happens: not on an HTTP request but
-on the STOMP CONNECT frame, which must carry a Bearer token in an `Authorization` header.
-`WebSocketAuthChannelInterceptor` extracts and validates it with the `JwtDecoder` built from `OAUTH2_ISSUER_URI` and
-sets the resulting principal on the session. Any STOMP frame without a valid JWT is rejected.
+on the STOMP CONNECT frame. `WebSocketAuthChannelInterceptor` accepts a principal from one of three trusted sources:
+
+1. A `Bearer` token on the CONNECT frame, validated with the `JwtDecoder` built from `OAUTH2_ISSUER_URI`.
+2. A proxy identity the handshake verified: `X-Sky-User` plus the shared `X-Sky-Notify-Proxy-Secret`, compared in constant time.
+3. A `Bearer` token the ingress injected on the WebSocket upgrade, which the handshake copies into the session for the CONNECT frame to validate.
+
+A session user is accepted only when the handshake explicitly marked it proxy-verified. A bare `X-Sky-User` header, with no secret, is rejected at the handshake and never becomes a principal. When `SKY_NOTIFY_PROXY_SECRET` is empty, no proxy identity is trusted at all and only the Bearer paths work. The gateway strips both headers from the client before setting them from the authenticated session, so a caller cannot pass through a forged value.
 
 ---
 
@@ -87,6 +88,7 @@ Uses hexagonal (ports-and-adapters):
 | `NOTIFY_PORT` | Default `5554` |
 | `KAFKA_ADDRESS` | Default `kafka-service` |
 | `KAFKA_PORT` | Default `9092` |
+| `SKY_NOTIFY_PROXY_SECRET` | Shared secret a trusted proxy presents with `X-Sky-User`. Empty means no proxy identity is trusted |
 
 ---
 

@@ -43,7 +43,7 @@ The charts are also not k3d specific. They work on any Kubernetes whose ingress 
 
 The full first-time bring-up is slow because it does three heavy things: building the four service images (Gradle compiles inside Docker, minutes each), the first cluster create (k3d pulls the k3s image), and starting the pods (each Spring Boot service needs about 25 seconds). None of that repeats while iterating. To redeploy one changed service, rebuild just its image, `k3d image import` it, and `kubectl rollout restart deploy/<name>`, which takes about a minute.
 
-`sky-notify` ships an Ingress in its chart, on `/notifyWebsocket` with host `localhost` locally, so the WebSocket endpoint is reachable from the host at `ws://localhost:5777/notifyWebsocket` like every other route. No `kubectl port-forward` is needed. The Ingress raises `proxy-read-timeout` and `proxy-send-timeout` to 3600 seconds, because nginx otherwise closes an idle WebSocket after 60.
+`sky-notify` ships an Ingress in its chart, on `/notifyWebsocket` with host `localhost` locally, so the WebSocket endpoint is reachable from the host at `ws://localhost:5777/notifyWebsocket` like every other route. No `kubectl port-forward` is needed. The Ingress raises `proxy-read-timeout` and `proxy-send-timeout` to 3600 seconds, because nginx otherwise closes an idle WebSocket after 60. It also carries the oauth2-proxy `auth-url` and `auth-response-headers` annotations, so the session is checked before the upgrade and the `Authorization` header oauth2-proxy injects is what the STOMP `CONNECT` frame validates. The `notify-proxy-secret` key in `sky-secrets` is the shared secret a trusted proxy must present with `X-Sky-User`; sky-notify rejects a bare user header.
 
 ---
 
@@ -168,7 +168,9 @@ Use 16 bytes (`openssl rand -hex 16`) for `s3-access-key` and 12 bytes for
 `keycloak-admin-password`. Keep `keycloak-client-id` as `sky-backend`, and set
 `keycloak-client-secret` to the value you sourced into Keycloak at deploy time
 (the realm file ships no secret; step 7 sets it with the same value, otherwise
-oauth2-proxy and the Bruno password grant cannot authenticate).
+oauth2-proxy and the Bruno password grant cannot authenticate). Generate a
+32-byte value for `notify-proxy-secret`: sky-notify and any trusted proxy must
+present the same value.
 
 ```bash
 kubectl apply -f config/k8s/local/sky-secrets-local.yaml

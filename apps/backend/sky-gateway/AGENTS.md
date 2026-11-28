@@ -139,9 +139,19 @@ both point at `http://localhost:5777`. See [README.md](README.md) for the human-
   make the distinction.
   The notify row has a cluster counterpart: `config/k8s/helm/service/sky-notify/values.yaml` declares an
   `ingress` block and `templates/ingress.yaml` renders it, serving `/notifyWebsocket` with `pathType: Prefix`, no
-  rewrite, no oauth2-proxy auth annotations (the JWT is checked on the STOMP `CONNECT` frame) and
-  `proxy-read-timeout` and `proxy-send-timeout` at 3600. So this gateway route mirrors the cluster rather than
-  standing in for a missing one, and `kubectl port-forward` is a debugging path rather than the only way in.
+  rewrite, the oauth2-proxy `auth-url` and `auth-response-headers` annotations (the session is checked before the
+  upgrade and the injected `Authorization` header is what the handshake validates) and `proxy-read-timeout` and
+  `proxy-send-timeout` at 3600. So this gateway route mirrors the cluster rather than standing in for a missing one,
+  and `kubectl port-forward` is a debugging path rather than the only way in.
+- `GatewayUserWebFilter` is the local trusted proxy for that route, and its order is load bearing. It runs at
+  `-1000`, removes any client-supplied `X-Sky-User` and `X-Sky-Notify-Proxy-Secret`, then sets both from the
+  authenticated session and `sky-gateway.notify-proxy-secret` (`SKY_NOTIFY_PROXY_SECRET`). With no
+  configured secret it sets neither header, because a user header notify would reject is worse than
+  no identity. A caller without a session reaches notify with neither header, so it cannot claim an
+  identity. sky-notify rejects `X-Sky-User` unless the
+  secret matches, which is what closes the hole where the published notify port was reachable without going through
+  the gateway. Keep the strip unconditional: setting the header without removing the client's value first is the
+  defect this filter exists to prevent.
 - Two things about the cluster half do not follow from the values files and are worth knowing before changing them.
   The swagger and api-docs ingresses keep their service prefix and their rewrite, because `/swagger-ui` and
   `/v3/api-docs` are the same path on all three services and are the one place the disjointness above does not

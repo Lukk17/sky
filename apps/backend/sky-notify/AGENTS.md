@@ -41,6 +41,19 @@ independently-deployable services. The module version is not restated here: the 
   `WebSocketAuthChannelInterceptor` validates the `Authorization` bearer token on CONNECT and sets the principal.
   `OAUTH2_ISSUER_URI` is the issuer for both paths and its name is deliberately provider-neutral: the realm this
   project ships is Keycloak, keep the variable name free of any provider.
+- The proxy identity is secret-gated, and that is what stops the published port from being a spoofing path.
+  `GatewayUserHandshakeInterceptor` accepts `X-Sky-User` only when the request also carries
+  `X-Sky-Notify-Proxy-Secret` and that value matches `sky.notify.proxy-secret` (`SKY_NOTIFY_PROXY_SECRET`) in constant
+  time. A request with the user header and no matching secret is rejected at the handshake, and the CONNECT interceptor
+  accepts a session user only when the handshake set `skyProxyVerified`. With no configured secret the user header is
+  never trusted, so the service fails closed. `sky-gateway` strips both headers from the caller and sets them from the
+  authenticated session, and the Helm chart reads the secret from the `notify-proxy-secret` key of `sky-secrets`. The
+  remaining identity path is a `Bearer` token on the CONNECT frame, or one the ingress injected on the upgrade
+  (`oauth2-proxy` `auth-response-headers`); the handshake copies the upgrade token into the session and the CONNECT
+  interceptor validates it, so the cluster needs no proxy secret. The ingress cannot strip headers with a snippet in
+  this cluster (the admission policy disables snippets, see the oauth2-proxy chart), so the secret comparison rather
+  than the strip is the control that protects this service: a caller that sends `X-Sky-User` without the secret is
+  rejected before any principal is built.
 - Per-user destination isolation is structural, not matcher-based: Spring Security's
   `MessageMatcherDelegatingAuthorizationManager` builder exposes no direct
   `simpSubscribeDestMatchers("/user/{principal}/**").hasUserPrincipal()` predicate, so `WebSocketConfig` gates

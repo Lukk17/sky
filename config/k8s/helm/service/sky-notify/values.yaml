@@ -18,6 +18,12 @@ deployment:
   env:
     spring:
       debug: "INFO"
+    notify:
+      # Key in sky-secrets holding the shared secret a trusted proxy presents with X-Sky-User.
+      proxySecretKey: "notify-proxy-secret"
+
+secret:
+  name: "sky-secrets"
 
 imagePullSecrets:
   - name: docker-cred
@@ -37,6 +43,10 @@ ingress:
       nginx.ingress.kubernetes.io/ssl-redirect: "true"
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
       nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+      # Gate the WebSocket upgrade on the oauth2-proxy session and let it inject the
+      # Authorization header the sky-notify handshake validates for the CONNECT frame.
+      nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.default.svc.cluster.local:4180/oauth2/auth"
+      nginx.ingress.kubernetes.io/auth-response-headers: "x-auth-request-user, x-auth-request-email, authorization"
 
     controller: "nginx"
     hosts:

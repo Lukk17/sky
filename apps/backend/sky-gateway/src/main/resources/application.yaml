@@ -1,4 +1,5 @@
 sky-gateway:
+  notify-proxy-secret: ${SKY_NOTIFY_PROXY_SECRET:}
   booking-uri: ${BOOKING_URI:http://localhost:5555}
   offer-uri: ${OFFER_URI:http://localhost:5552}
   message-uri: ${MESSAGE_URI:http://localhost:5553}

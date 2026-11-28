@@ -18,6 +18,9 @@ ingress:
     secretName: sky-tls-cert
 
   service:
+    annotations:
+      nginx.ingress.kubernetes.io/auth-url: "https://skycloud.luksarna.com/oauth2/auth"
+      nginx.ingress.kubernetes.io/auth-response-headers: "x-auth-request-user, x-auth-request-email, authorization"
     hosts:
       - host: "skycloud.luksarna.com"
         paths:

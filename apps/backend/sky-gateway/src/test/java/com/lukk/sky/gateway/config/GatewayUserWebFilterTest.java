@@ -15,21 +15,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("GatewayUserWebFilter: strip plus set identity on notify upgrade")
 class GatewayUserWebFilterTest {
 
-    private final GatewayUserWebFilter filter = new GatewayUserWebFilter();
+    private static final String PROXY_SECRET = "gateway-proxy-secret";
+
+    private final GatewayUserWebFilter filter = new GatewayUserWebFilter(PROXY_SECRET);
 
     @Test
-    @DisplayName("strips client-set header and sets session principal name")
+    @DisplayName("strips a spoofed user and secret then sets both from the session principal")
     void filter_whenNotifyPathWithSession_thenStripsAndSets() {
         // given
         var request = MockServerHttpRequest.get("/notifyWebsocket")
                 .header(GatewayUserWebFilter.GATEWAY_USER_HEADER, "attacker@evil.test")
+                .header(GatewayUserWebFilter.PROXY_SECRET_HEADER, "attacker-secret")
                 .build();
         var exchange = MockServerWebExchange.from(request);
         var auth = new UsernamePasswordAuthenticationToken("user@test.com", "N/A", java.util.List.of());
         var ctx = new SecurityContextImpl(auth);
-        String[] seen = new String[1];
+        String[] seen = new String[2];
         GatewayFilterChain chain = e -> {
             seen[0] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.GATEWAY_USER_HEADER);
+            seen[1] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.PROXY_SECRET_HEADER);
             return Mono.empty();
         };
 
@@ -40,6 +44,60 @@ class GatewayUserWebFilterTest {
 
         // then
         assertThat(seen[0]).isEqualTo("user@test.com");
+        assertThat(seen[1]).isEqualTo(PROXY_SECRET);
+    }
+
+    @Test
+    @DisplayName("strips both headers when the notify upgrade carries no authenticated session")
+    void filter_whenNotifyPathWithoutSession_thenStripsBothHeaders() {
+        // given
+        var request = MockServerHttpRequest.get("/notifyWebsocket")
+                .header(GatewayUserWebFilter.GATEWAY_USER_HEADER, "attacker@evil.test")
+                .header(GatewayUserWebFilter.PROXY_SECRET_HEADER, "attacker-secret")
+                .build();
+        var exchange = MockServerWebExchange.from(request);
+        String[] seen = new String[2];
+        GatewayFilterChain chain = e -> {
+            seen[0] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.GATEWAY_USER_HEADER);
+            seen[1] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.PROXY_SECRET_HEADER);
+            return Mono.empty();
+        };
+
+        // when
+        filter.filter(exchange, chain).block();
+
+        // then
+        assertThat(seen[0]).isNull();
+        assertThat(seen[1]).isNull();
+    }
+
+    @Test
+    @DisplayName("sets no identity headers at all when no proxy secret is configured, so notify never sees an untrusted user")
+    void filter_whenNoProxySecretConfigured_thenSetsNeitherHeader() {
+        // given
+        GatewayUserWebFilter unconfigured = new GatewayUserWebFilter("");
+        var request = MockServerHttpRequest.get("/notifyWebsocket")
+                .header(GatewayUserWebFilter.GATEWAY_USER_HEADER, "attacker@evil.test")
+                .header(GatewayUserWebFilter.PROXY_SECRET_HEADER, "attacker-secret")
+                .build();
+        var exchange = MockServerWebExchange.from(request);
+        var auth = new UsernamePasswordAuthenticationToken("user@test.com", "N/A", java.util.List.of());
+        var ctx = new SecurityContextImpl(auth);
+        String[] seen = new String[2];
+        GatewayFilterChain chain = e -> {
+            seen[0] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.GATEWAY_USER_HEADER);
+            seen[1] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.PROXY_SECRET_HEADER);
+            return Mono.empty();
+        };
+
+        // when
+        unconfigured.filter(exchange, chain)
+                .contextWrite(ReactiveSecurityContextHolder.withSecurityContext(Mono.just(ctx)))
+                .block();
+
+        // then
+        assertThat(seen[0]).isNull();
+        assertThat(seen[1]).isNull();
     }
 
     @Test

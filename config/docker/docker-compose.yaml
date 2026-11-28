@@ -272,6 +272,9 @@ services:
       OAUTH2_ISSUER_URI: ${OAUTH2_ISSUER_URI:-http://localhost:5777/auth/realms/sky}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${OAUTH2_JWK_SET_URI:-http://keycloak:8080/auth/realms/sky/protocol/openid-connect/certs}
       SPRING_PROFILES_ACTIVE: default
+      # Local-only placeholder shared with sky-gateway. It is not a production secret: set
+      # SKY_NOTIFY_PROXY_SECRET in the shell to override both containers together.
+      SKY_NOTIFY_PROXY_SECRET: ${SKY_NOTIFY_PROXY_SECRET:-local-dev-notify-proxy-secret}
       SPRING_DEBUG: INFO
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:5554/actuator/health/readiness || exit 1"]
@@ -320,6 +323,7 @@ services:
       S3_URI: http://floci:4566
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-sky-backend}
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-dev-only-change-in-prod}
+      SKY_NOTIFY_PROXY_SECRET: ${SKY_NOTIFY_PROXY_SECRET:-local-dev-notify-proxy-secret}
       SPRING_DEBUG: INFO
       GATEWAY_DEBUG: INFO
     healthcheck:
