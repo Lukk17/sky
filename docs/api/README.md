@@ -145,9 +145,8 @@ certificate. Drop it for `ci`, which is plain HTTP on a private network, and for
 docker compose -p sky-e2e -f config/docker/docker-compose.ci.yaml run --rm bruno
 ```
 
-The `local` and `k8s` environments already carry the
-development realm credentials, taken from
-[config/k8s/helm/infra/keycloak/files/sky-realm.json](../../config/k8s/helm/infra/keycloak/files/sky-realm.json).
+The `local` and `k8s` environments carry the client id and the demo user names. The client secret is a secret
+variable, taken from the `keycloak-client-secret` entry of your local secret file; no secret value is committed.
 
 ---
 
@@ -156,7 +155,7 @@ development realm credentials, taken from
 If you prefer to mint a token by hand, for example to inspect its claims, use the password grant directly:
 
 ```bash
-curl -s -X POST "https://keycloak.test:9443/realms/sky/protocol/openid-connect/token" -H "Content-Type: application/x-www-form-urlencoded" -d "grant_type=password" -d "client_id=sky-backend" -d "client_secret=dev-only-change-in-prod" -d "username=owner" -d "password=owner"
+curl -s -X POST "https://keycloak.test:9443/realms/sky/protocol/openid-connect/token" -H "Content-Type: application/x-www-form-urlencoded" -d "grant_type=password" -d "client_id=sky-backend" -d "client_secret=$CLIENT_SECRET" -d "username=lukk" -d "password=local"
 ```
 
 For automated scripts or CI without a user, use the client-credentials grant instead:

@@ -77,7 +77,7 @@ services:
       KC_HEALTH_ENABLED: "true"
     command: ["start", "--import-realm", "--http-enabled=true"]
     volumes:
-      - ../k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro
+      - ../k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro
     healthcheck:
       # Plain HTTP on 8080 now: no TLS in compose, Keycloak sits behind the gateway.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080"]

@@ -30,10 +30,23 @@ async function ensureClientSecret(at) {
   const rep = await req("GET", `${KEYCLOAK_BASE}/admin/realms/${REALM}/clients/${id}`, { token: at });
   if (!ok(rep.status)) return fail(`read client ${CLIENT_ID}: ${rep.status}`);
   const r = await req("PUT", `${KEYCLOAK_BASE}/admin/realms/${REALM}/clients/${id}`, {
-    token: at, json: { ...rep.data, secret: CLIENT_SECRET },
+    token: at,
+    json: { ...rep.data, secret: CLIENT_SECRET, standardFlowEnabled: true, directAccessGrantsEnabled: true },
   });
   if (!ok(r.status)) return fail(`client secret for ${CLIENT_ID}: ${r.status}`);
-  console.log(`SET client secret: ${CLIENT_ID}`);
+  console.log(`SET local client secret and direct access grants: ${CLIENT_ID}`);
+}
+
+async function ensureRealmRoles(at, userId, u) {
+  const roleNames = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : ["user"];
+  for (const roleName of roleNames) {
+    const role = await req("GET", `${KEYCLOAK_BASE}/admin/realms/${REALM}/roles/${encodeURIComponent(roleName)}`, { token: at });
+    if (!ok(role.status) || !role.data?.id) return fail(`role ${roleName} lookup for ${u.username}: ${role.status}`);
+    const mapped = await req("POST", `${KEYCLOAK_BASE}/admin/realms/${REALM}/users/${userId}/role-mappings/realm`, {
+      token: at, json: [role.data],
+    });
+    if (!ok(mapped.status)) return fail(`role ${roleName} for ${u.username}: ${mapped.status}`);
+  }
 }
 
 async function ensureUser(at, u) {
@@ -46,10 +59,7 @@ async function ensureUser(at, u) {
       token: at, json: { type: "password", value: u.password, temporary: false },
     });
     if (!ok(pw.status)) return fail(`password for ${u.username}: ${pw.status}`);
-    const roles = await req("GET", `${KEYCLOAK_BASE}/admin/realms/${REALM}/roles/user`, { token: at });
-    if (ok(roles.status) && roles.data?.id) {
-      await req("POST", `${KEYCLOAK_BASE}/admin/realms/${REALM}/users/${id}/role-mappings/realm`, { token: at, json: [roles.data] });
-    }
+    await ensureRealmRoles(at, id, u);
     console.log(`UPDATE user: ${u.email}`);
     return found.data[0];
   }
@@ -65,10 +75,7 @@ async function ensureUser(at, u) {
     token: at, json: { type: "password", value: u.password, temporary: false },
   });
   if (!ok(pw.status)) return fail(`password for ${u.username}: ${pw.status}`);
-  const roles = await req("GET", `${KEYCLOAK_BASE}/admin/realms/${REALM}/roles/user`, { token: at });
-  if (ok(roles.status) && roles.data?.id) {
-    await req("POST", `${KEYCLOAK_BASE}/admin/realms/${REALM}/users/${id}/role-mappings/realm`, { token: at, json: [roles.data] });
-  }
+  await ensureRealmRoles(at, id, u);
   console.log(`CREATE user: ${u.email}`);
 }
 

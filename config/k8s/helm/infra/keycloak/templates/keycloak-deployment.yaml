@@ -80,6 +80,11 @@ spec:
                 secretKeyRef:
                   key: {{ .Values.secret.adminPasswordKey }}
                   name: {{ .Values.secret.name }}
+            - name: SKY_BACKEND_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: {{ .Values.secret.clientSecretKey }}
+                  name: {{ .Values.secret.name }}
             - name: KC_DB
               value: "postgres"
             - name: KC_DB_URL

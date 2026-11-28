@@ -37,7 +37,7 @@ variables:
   - name: keycloakUsername
     value: lukk
   - name: keycloakPassword
-    value: test1234
+    value: local
   - name: bearerToken
     value: ""
     secret: true

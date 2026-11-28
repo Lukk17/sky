@@ -1,5 +1,8 @@
 hostname: "keycloak.127.0.0.1.nip.io"
 
+realm:
+  file: "sky-realm-local.json"
+
 ingress:
   tls:
     secretName: dev-ssl-cert

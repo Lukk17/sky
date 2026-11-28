@@ -165,12 +165,13 @@ openssl rand -hex 32
 ```
 
 Use 16 bytes (`openssl rand -hex 16`) for `s3-access-key` and 12 bytes for
-`keycloak-admin-password`. Keep `keycloak-client-id` as `sky-backend`, and set
-`keycloak-client-secret` to the value you sourced into Keycloak at deploy time
-(the realm file ships no secret; step 7 sets it with the same value, otherwise
-oauth2-proxy and the Bruno password grant cannot authenticate). Generate a
-32-byte value for `notify-proxy-secret`: sky-notify and any trusted proxy must
-present the same value.
+`keycloak-admin-password`. Keep `keycloak-client-id` as `sky-backend`, and
+generate a 32-byte value for `keycloak-client-secret`. The keycloak chart reads
+that key as `SKY_BACKEND_CLIENT_SECRET`, and Keycloak substitutes it into the
+production realm at import. The seed script reads the same value through
+`KEYCLOAK_CLIENT_SECRET`, so oauth2-proxy and the Bruno password grant agree.
+Generate a 32-byte value for `notify-proxy-secret`: sky-notify and any trusted
+proxy must present the same value.
 
 ```bash
 kubectl apply -f config/k8s/local/sky-secrets-local.yaml
@@ -403,6 +404,20 @@ API clients (Bruno, curl) only ever touch Keycloak on `:5777`. A browser login a
 
 ---
 
+### 9c. Seed the Keycloak demo users
+
+The local chart overlay imports [sky-realm-local.json](helm/infra/keycloak/files/sky-realm-local.json), which already carries the four demo users with password `local`. The seed still sets their passwords from the local secret file, applies each user's realm roles, sets the `sky-backend` client secret from the same `sky-secrets` value oauth2-proxy reads, and enables direct access grants. Run it once the Keycloak pod is ready:
+
+```bash
+KEYCLOAK_BASE=http://keycloak.127.0.0.1.nip.io:5777 KEYCLOAK_ADMIN_PASSWORD="<keycloak-admin-password>" KEYCLOAK_CLIENT_SECRET="<keycloak-client-secret>" node config/seed/seed.mjs
+```
+
+Both values come from `config/k8s/local/sky-secrets-local.yaml`. The seed is
+idempotent, so rerunning it after a stack restart only resets the passwords, roles,
+client secret and direct access grants it owns.
+
+---
+
 ### 10. Run the Bruno collection
 
 Use the `k8s` environment, not `local`. The cluster runs its own Keycloak with issuer `http://keycloak.127.0.0.1.nip.io/realms/sky`, while `--env local` mints tokens from your host Keycloak at `https://keycloak.test:9443`. A token from the wrong issuer is rejected by the cluster services, so `--env local` against the cluster gives a valid token and a 401 on every authenticated call. The public endpoints (get-all-offers, search) still pass, which is the tell-tale sign you picked the wrong environment.
@@ -453,33 +468,22 @@ The environment file is [docs/api/request/environments/k8s.yml](../../docs/api/r
 | `mintToken` | `true` |
 | `keycloakUrl` | `http://keycloak.127.0.0.1.nip.io:5777` |
 | `keycloakClientId` | `sky-backend` |
-| `keycloakClientSecret` | `dev-only-change-in-prod` |
+| `keycloakClientSecret` | the `keycloak-client-secret` value from your `sky-secrets-local.yaml` |
 | `keycloakUsername` | `lukk` |
-| `keycloakPassword` | `test1234` |
+| `keycloakPassword` | `local` |
 | `bearerToken` | empty, filled at run time by [docs/api/request/auth/get-token.yml](../../docs/api/request/auth/get-token.yml) |
 
 ---
 
 ### Credentials
 
-No credential is committed. The realm file at [config/k8s/helm/infra/keycloak/files/sky-realm.json](helm/infra/keycloak/files/sky-realm.json) carries only usernames, emails and realm roles. Passwords and the client secret are sourced at deploy time:
+No production credential is committed. The production realm file at [config/k8s/helm/infra/keycloak/files/sky-realm.json](helm/infra/keycloak/files/sky-realm.json) carries the realm, the two roles and the `sky-backend` client with a `${SKY_BACKEND_CLIENT_SECRET}` placeholder and no users. The local overlay at [config/k8s/helm/infra/keycloak/files/sky-realm-local.json](helm/infra/keycloak/files/sky-realm-local.json) carries four demo users with password `local` and the demo client secret `dev-only-change-in-prod`; it is never deployed to production.
 
-- User passwords are set by the seed script through the Keycloak admin API (`reset-password` per user in `config/seed/seed.mjs`, lines 79 and 98), so local login keeps working with no password stored in the repo. Proof: `ensureUser` calls `PUT /admin/realms/sky/users/{id}/reset-password` with the password from `config/seed/users.json` on both the update and the create path, then mints a token per user with it. All seed users share password `local` (see [config/seed/README.md](../../config/seed/README.md)).
-- The `sky-backend` client secret is generated per deploy (for example `openssl rand -hex 32`), stored in the `keycloak-client-secret` entry of your `sky-secrets-local.yaml` (step 4), and set on the imported client once Keycloak is up:
-
-```bash
-kcadm.sh set-password --help >/dev/null 2>&1
-```
-
-```bash
-docker exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password admin
-```
-
-```bash
-docker exec keycloak /opt/keycloak/bin/kcadm.sh update clients/$(docker exec keycloak /opt/keycloak/bin/kcadm.sh get clients -q clientId=sky-backend --fields id --format csv --noquotes) -s secret=<the value from step 4>
-```
-
+- User passwords and realm roles are set by the seed script through the Keycloak admin API. `ensureUser` calls `PUT /admin/realms/sky/users/{id}/reset-password` with the password from `config/seed/users.json` on both the update and the create path, then mints a token per user with it. `ensureRealmRoles` reads each user's `roles` list and maps the named realm roles, so `lukk` keeps `admin` and `user`. All seed users share password `local` (see [config/seed/README.md](../../config/seed/README.md)).
+- The `sky-backend` client secret is generated per machine and stored in the `keycloak-client-secret` entry of your `sky-secrets-local.yaml` (step 4). The keycloak chart reads it as `SKY_BACKEND_CLIENT_SECRET` and Keycloak substitutes it into the realm at import. The seed reads the same value through `KEYCLOAK_CLIENT_SECRET` and sets it on the client through the admin API. The production overlay also runs a post-upgrade Job that applies a rotated value to an existing realm.
 - `oauth2-proxy` and the Bruno password grant read that same secret, so all three must agree.
+
+For a manual client secret recovery, see [config/keycloak/SETUP.md](../keycloak/SETUP.md).
 
 The redirect URIs and post-logout URIs stay localhost-only by direction: this stack is localhost-only (the deployed cluster references are out of scope), so `http://localhost:5777/oauth2/callback`, `http://localhost:5777/login/oauth2/code/keycloak` and the `post.logout.redirect.uris` localhost entries are correct here. `webOrigins` names the explicit local origins (`http://localhost:5777`, `http://localhost:4200`) instead of `+`. A production deploy must override both lists with its own public origins and never carry the localhost entries over.
 
@@ -488,10 +492,10 @@ The redirect URIs and post-logout URIs stay localhost-only by direction: this st
 | PostgreSQL (sky database) | postgres | per-machine value in your `sky-secrets-local.yaml` |
 | S3 access key and secret | per-machine values in your `sky-secrets-local.yaml` | per-machine values in your `sky-secrets-local.yaml` |
 | Keycloak admin console | admin | per-machine value in your `sky-secrets-local.yaml` |
-| Keycloak realm users (roles in the realm file) | lukk, owner, user | `local`, set by the seed script |
-| Keycloak client `sky-backend` | client secret | per-deploy value shared by step 4, step 7 and the seed env |
+| Keycloak realm users (created by the seed) | miami.owner, warsaw.owner, lukk, traveler | `local`, set by the seed script |
+| Keycloak client `sky-backend` | client secret | `keycloak-client-secret` in `sky-secrets-local.yaml`, shared by oauth2-proxy, the seed and the chart |
 
-The last row is still needed and the list of who needs it has shrunk, which is worth saying so nobody puts it back where it no longer belongs. `oauth2-proxy` reads the secret to run its OIDC session flow, and [docs/api/request/auth/get-token.yml](../../docs/api/request/auth/get-token.yml) reads it to run the password grant that mints the caller's token, which is also why `sky-backend` is the `keycloakClientId` in the table above. No sky service reads it any more: `sky-message` used to fetch a service-account token with it for a receiver lookup against the Keycloak administration interface, and both the lookup and its `USER_DIRECTORY_CLIENT_SECRET` are gone. Validating a JWT needs no client secret, so a service environment block should never carry one.
+The last row is still needed and the list of who needs it is three, which is worth saying so nobody puts it back where it no longer belongs. The keycloak chart reads it to set the imported client and the post-upgrade Job, `oauth2-proxy` reads it to run its OIDC session flow, and [docs/api/request/auth/get-token.yml](../../docs/api/request/auth/get-token.yml) reads it to run the password grant that mints the caller's token, which is also why `sky-backend` is the `keycloakClientId` in the table above. No sky service reads it any more: `sky-message` used to fetch a service-account token with it for a receiver lookup against the Keycloak administration interface, and both the lookup and its `USER_DIRECTORY_CLIENT_SECRET` are gone. Validating a JWT needs no client secret, so a service environment block should never carry one.
 
 Do not read the S3 row as a control. floci, the object store the cluster now runs, authenticates nobody: it accepts any credentials, verifies no signature, and serves an unsigned GET of any object it holds. The two keys exist only because the AWS SDK refuses to build a client without them, in [sky-offer/src/main/java/com/lukk/sky/offer/config/S3Config.java](../../apps/backend/sky-offer/src/main/java/com/lukk/sky/offer/config/S3Config.java), which hands them to `AwsBasicCredentials.create`. The values are kept at a length MinIO would also accept, because [config/local-dev/local_README.md](../local-dev/local_README.md) still offers MinIO as the local alternative for when you do want the credential and signature checks exercised.
 

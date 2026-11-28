@@ -17,8 +17,8 @@ Development-only, non-secret, intentionally committed values. Real environments 
 | Gateway | http://localhost:5777 | single edge for API, Keycloak (`/auth`) and store (`/s3`) |
 | Frontend | http://localhost:4200 | demo UI |
 | Keycloak | http://localhost:5777/auth (via gateway) | admin / admin for the console, realm `sky` |
-| Keycloak realm users | http://localhost:5777/auth/realms/sky | lukk / test1234, owner / owner, user / user |
-| Keycloak client | `sky-backend` | secret `dev-only-change-in-prod` |
+| Keycloak realm users | http://localhost:5777/auth/realms/sky | lukk / local, miami.owner / local, warsaw.owner / local, traveler / local |
+| Keycloak client | `sky-backend` | local demo secret `dev-only-change-in-prod`, or your `keycloak-client-secret` value |
 | PostgreSQL | compose network only, no host port | database `sky`, user postgres, password local |
 | Object store S3 API | http://localhost:5777/s3 (via gateway) | root / localdev |
 | Kafka | compose network only, no host port | no authentication |
@@ -51,20 +51,20 @@ bash config/scripts/verify-host-dns.sh --require-gateway
 
 ### 1. Start Keycloak
 
-Keycloak serves HTTPS on host port 9443 using the development keypair the `local-dev` stack generates at `local-dev/auth/certificates/localhost/`, and imports the `sky` realm from the chart's realm file at [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json). That file is the only copy of the realm in the repository.
+Keycloak serves HTTPS on host port 9443 using the development keypair the `local-dev` stack generates at `local-dev/auth/certificates/localhost/`, and imports the `sky` realm from the local demo overlay at [config/k8s/helm/infra/keycloak/files/sky-realm-local.json](../k8s/helm/infra/keycloak/files/sky-realm-local.json). The production realm file is [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json); it has no demo users and is used by the Helm chart.
 
 The commands below assume the `InstallationHelper` checkout sits beside this one, so `../InstallationHelper` resolves from the repository root. The private key stays in that project and is never copied here. Only the certificate authority is committed in this repository, at [config/keycloak/certs/localhost-ca.crt](../keycloak/certs/localhost-ca.crt), because a Docker build context cannot read a path outside the repository and the service images need the trust anchor at build time.
 
 PowerShell:
 
 ```powershell
-docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "${PWD}/config/k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
+docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "${PWD}/config/k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
 ```
 
 Unix shell:
 
 ```bash
-docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "$(pwd)/config/k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
+docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "$(pwd)/config/k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
 ```
 
 Confirm the issuer matches what the services expect:

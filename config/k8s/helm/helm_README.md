@@ -162,7 +162,7 @@ Every chart that needs a credential reads it from one Secret named `sky-secrets`
 | `keycloak-db-user` | keycloak chart | Username for Keycloak's own backing PostgreSQL, not the app database |
 | `keycloak-db-password` | keycloak chart | Password for Keycloak's own backing PostgreSQL |
 | `keycloak-client-id` | oauth2-proxy | OIDC client id, `sky-backend` |
-| `keycloak-client-secret` | oauth2-proxy | OIDC client secret |
+| `keycloak-client-secret` | keycloak chart, oauth2-proxy | OIDC client secret. The chart passes it to Keycloak as `SKY_BACKEND_CLIENT_SECRET` for the realm import and the post-upgrade Job, and oauth2-proxy reads it for the session flow |
 | `keycloak-client-cookie-secret` | oauth2-proxy | Cookie encryption secret, 32 random bytes base64-encoded |
 | `notify-proxy-secret` | sky-notify | Shared secret a trusted proxy must present with its `X-Sky-User` identity header. Empty or absent means sky-notify trusts no proxy identity at all |
 
@@ -190,7 +190,7 @@ python3 -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"
 
 ### 3. Keycloak
 
-Keycloak 26 runs with a dedicated backing PostgreSQL managed inside the same chart. Do not point it at the app database. The `sky` realm is imported on first boot from [infra/keycloak/files/sky-realm.json](infra/keycloak/files/sky-realm.json), which the chart publishes as a ConfigMap mounted at `/opt/keycloak/data/import`. That file is the only copy of the realm in the repository, so `helm install` and `helm template` both work straight from a clean checkout with no copy step.
+Keycloak 26 runs with a dedicated backing PostgreSQL managed inside the same chart. Do not point it at the app database. The `sky` realm is imported on first boot from [infra/keycloak/files/sky-realm.json](infra/keycloak/files/sky-realm.json), which the chart publishes as a ConfigMap mounted at `/opt/keycloak/data/import`. That production file has no demo users and no client secret; the chart injects the secret from `sky-secrets`. Values-local selects [infra/keycloak/files/sky-realm-local.json](infra/keycloak/files/sky-realm-local.json), the local demo overlay with four users and direct access grants. Both files are in the chart, so `helm install` and `helm template` work straight from a clean checkout with no copy step.
 
 The hostname is not in the chart default. `hostname` reaches the container as `KC_HOSTNAME` and also fills the Ingress host, and both, together with the TLS secret name, are empty behind `required`, so an install with no overlay fails the render instead of announcing itself as the production identity provider. Keycloak builds every issuer, authorization and token URL from `KC_HOSTNAME`, so a wrong value here mints tokens no service will accept.
 
@@ -402,7 +402,7 @@ Every hostname the production environment answers on lives in an overlay, so thi
 2. Update the `auth-url` and `auth-signin` annotations in the same files.
 3. Update `args.redirectUrl` and `args.oidcIssuerUrl` in [api-gateway/oauth2-proxy/values-prod.yaml](api-gateway/oauth2-proxy/values-prod.yaml).
 4. Update `hostname` and `ingress.hosts[].host` in [infra/keycloak/values-prod.yaml](infra/keycloak/values-prod.yaml) if the identity provider moves with it, and `oauth2.issuerUri` in each service chart's `values-prod.yaml` to match.
-5. Add the new callback URL to the `sky-backend` client's redirect URIs in [infra/keycloak/files/sky-realm.json](infra/keycloak/files/sky-realm.json), and to the running Keycloak if the realm is already imported.
+5. Add the new callback URL to the `sky-backend` client's redirect URIs in [infra/keycloak/files/sky-realm.json](infra/keycloak/files/sky-realm.json) and [infra/keycloak/files/sky-realm-local.json](infra/keycloak/files/sky-realm-local.json), and to the running Keycloak if the realm is already imported.
 6. Update the Bruno environments in [docs/api/request/environments/](../../../docs/api/request/environments/).
 
 Moving the frontend is a separate edit, because the frontend and the API answer on different hosts. It touches `crossOrigin.allowed` in each service chart's `values-prod.yaml` and the `cors-allow-origin` annotations in [service/sky-offer/values-prod.yaml](service/sky-offer/values-prod.yaml). See the cross-origin section below.

@@ -4,6 +4,14 @@ Local demo dataset: 4 users, 12 offers, 21 bookings, 24 messages, and two photos
 
 All seed users share password `local`.
 
+The seed also owns the local Keycloak setup that the production realm file deliberately omits:
+
+- it creates the four users and sets their passwords and realm roles,
+- it sets the `sky-backend` client secret from `KEYCLOAK_CLIENT_SECRET`,
+- it enables direct access grants on that client so the Bruno password grant works.
+
+The Compose stack imports [config/k8s/helm/infra/keycloak/files/sky-realm-local.json](../k8s/helm/infra/keycloak/files/sky-realm-local.json), which already carries the same four users and the demo client secret, so the stack works before the seed runs. The seed keeps that state converged and is safe to rerun.
+
 Run (compose or k3d must be running first):
 
 ```powershell
@@ -13,3 +21,15 @@ $env:TLS_INSECURE = "1"; node config/seed/seed.mjs
 ```bash
 TLS_INSECURE=1 node config/seed/seed.mjs
 ```
+
+Environment:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `KEYCLOAK_BASE` | `http://localhost:5777/auth` | Keycloak base URL through the edge |
+| `EDGE_BASE` | `http://localhost:5777` | Sky edge URL |
+| `KEYCLOAK_ADMIN_USER` | `admin` | Keycloak administrator |
+| `KEYCLOAK_ADMIN_PASSWORD` | `admin` | Keycloak administrator password |
+| `KEYCLOAK_CLIENT_ID` | `sky-backend` | Client that receives the local secret and direct access grants |
+| `KEYCLOAK_CLIENT_SECRET` | `dev-only-change-in-prod` | Local client secret, shared with oauth2-proxy and the Bruno environment |
+| `TLS_INSECURE` | unset | Set to `1` to skip TLS verification against a self-signed Keycloak certificate |

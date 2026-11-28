@@ -2,6 +2,9 @@ image:
   name: "quay.io/keycloak/keycloak:26.5.7"
   imagePullPolicy: "IfNotPresent"
 
+realm:
+  file: "sky-realm.json"
+
 hostname: ""
 
 secret:
@@ -10,6 +13,10 @@ secret:
   adminPasswordKey: "keycloak-admin-password"
   dbUserKey: "keycloak-db-user"
   dbPasswordKey: "keycloak-db-password"
+  clientSecretKey: "keycloak-client-secret"
+
+clientSecretJob:
+  enabled: false
 
 service:
   port: 8080
