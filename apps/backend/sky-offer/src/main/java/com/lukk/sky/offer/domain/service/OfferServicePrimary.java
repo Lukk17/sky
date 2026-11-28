@@ -52,7 +52,7 @@ public class OfferServicePrimary implements OfferService {
     public Page<OfferView> getAllOffers(Pageable pageable) {
         log.info("Pulling all offers page={} size={}", pageable.getPageNumber(), pageable.getPageSize());
 
-        return offerRepository.findAll(pageable).map(this::toSummaryView);
+        return offerRepository.findAll(pageable).map(this::toPublicView);
     }
 
     @Override
@@ -109,7 +109,7 @@ public class OfferServicePrimary implements OfferService {
         log.info("Pulling offers which owner is user: {} page={} size={}",
                 ownerEmail, pageable.getPageNumber(), pageable.getPageSize());
 
-        return offerRepository.findAllByOwnerEmail(ownerEmail, pageable).map(this::toSummaryView);
+        return offerRepository.findAllByOwnerEmail(ownerEmail, pageable).map(this::toOwnerView);
     }
 
     @Override
@@ -117,7 +117,7 @@ public class OfferServicePrimary implements OfferService {
     public Page<OfferView> searchOffers(String searched, Pageable pageable) {
         log.info("Searching offers for: {}", searched);
 
-        return offerSearch.searchByTerm(searched, pageable).map(this::toSummaryView);
+        return offerSearch.searchByTerm(searched, pageable).map(this::toPublicView);
     }
 
     @Override
@@ -127,7 +127,7 @@ public class OfferServicePrimary implements OfferService {
                 .orElseThrow(() -> new OfferNotFoundException(
                         String.format("Offer with ID: %s not exist.", offerId)));
         log.info("Found offer with ID: {}", offerId);
-        return toDetailedView(offer);
+        return toPublicView(offer);
     }
 
     @Override
@@ -269,15 +269,19 @@ public class OfferServicePrimary implements OfferService {
     }
 
     private OfferView toDetailedView(Offer offer) {
-        return assembleView(offer, this::galleryWithPresignedUrls);
+        return assembleView(offer, offer.getOwnerEmail());
     }
 
-    private OfferView toSummaryView(Offer offer) {
-        return assembleView(offer, this::galleryWithPresignedUrls);
+    private OfferView toOwnerView(Offer offer) {
+        return assembleView(offer, offer.getOwnerEmail());
     }
 
-    private OfferView assembleView(Offer offer, Function<Offer, List<GalleryPhotoView>> gallery) {
-        List<GalleryPhotoView> photos = gallery.apply(offer);
+    private OfferView toPublicView(Offer offer) {
+        return assembleView(offer, null);
+    }
+
+    private OfferView assembleView(Offer offer, String ownerEmail) {
+        List<GalleryPhotoView> photos = galleryWithPresignedUrls(offer);
         String coverPhotoUrl = photos.isEmpty() ? null : photos.stream()
                 .filter(GalleryPhotoView::main).findFirst().orElse(photos.get(0)).url();
         String photoUrl = photoAddress(offer);
@@ -285,7 +289,7 @@ public class OfferServicePrimary implements OfferService {
             photoUrl = coverPhotoUrl;
         }
         return new OfferView(offer.getId(), offer.getHotelName(), offer.getDescription(),
-                offer.getComment(), offer.getPrice(), offer.getOwnerEmail(), offer.getRoomCapacity(),
+                offer.getComment(), offer.getPrice(), ownerEmail, offer.getRoomCapacity(),
                 offer.getCity(), offer.getCountry(), offer.getExternalPhotoUrl(),
                 photoUrl, photos, coverPhotoUrl);
     }

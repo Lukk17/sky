@@ -39,6 +39,7 @@ import java.util.Optional;
 import static com.lukk.sky.offer.assemblers.OfferAssembler.TEST_DEFAULT_OFFER_ID;
 import static com.lukk.sky.offer.assemblers.OfferAssembler.TEST_DEFAULT_OFFER_ID_2;
 import static com.lukk.sky.offer.assemblers.OfferAssembler.TEST_EXTERNAL_PHOTO_URL;
+import static com.lukk.sky.offer.assemblers.OfferAssembler.TEST_HOTEL_NAME;
 import static com.lukk.sky.offer.assemblers.OfferAssembler.testPhotoObjectKey;
 import static com.lukk.sky.offer.assemblers.OfferAssembler.getPopulatedOffers;
 import static com.lukk.sky.offer.assemblers.OfferAssembler.getPopulatedOffersDTO;
@@ -111,6 +112,7 @@ class OfferServicePrimaryTest {
         Pageable pageable = PageRequest.of(0, 20);
         when(offerRepository.findAll(pageable)).thenReturn(new PageImpl<>(offers, pageable, offers.size()));
         List<OfferDTO> expected = OfferAssembler.getPopulatedOffersDTO();
+        expected.forEach(dto -> dto.setOwnerEmail(null));
 
         // when
         Page<OfferView> actual = offerService.getAllOffers(pageable);
@@ -118,6 +120,8 @@ class OfferServicePrimaryTest {
         // then
         assertEquals(expected, actual.getContent().stream().map(OfferAssembler::toOfferDTO).toList());
         assertEquals(2, actual.getTotalElements());
+        actual.getContent().forEach(view -> assertNull(view.ownerEmail(),
+                "the public offer list must not expose the owner email"));
     }
     @Test
     @DisplayName("getAllOffers_whenNoOffersSaved_thenReturnEmptyPage")
@@ -221,6 +225,8 @@ class OfferServicePrimaryTest {
         // then
         assertEquals(expected, actual.getContent().stream().map(OfferAssembler::toOfferDTO).toList());
         assertEquals(2, actual.getTotalElements());
+        actual.getContent().forEach(view -> assertEquals(TEST_OWNER_EMAIL, view.ownerEmail(),
+                "the owner offer list must keep the owner email"));
     }
     @Test
     @DisplayName("getOwnedOffers_whenUserHasNoOffers_thenReturnEmptyPage")
@@ -251,6 +257,8 @@ class OfferServicePrimaryTest {
 
         // then
         assertEquals(2, actual.getTotalElements());
+        actual.getContent().forEach(view -> assertNull(view.ownerEmail(),
+                "public search must not expose the owner email"));
     }
     @Test
     @DisplayName("searchOffers_whenTermMatchesOwnerEmailOnly_thenReturnEmptyPage")
@@ -351,6 +359,22 @@ class OfferServicePrimaryTest {
         // then
         assertEquals(TEST_OWNER_EMAIL, savedCaptor.getValue().getOwnerEmail(),
                 "an edit must never move an offer to another owner");
+    }
+    @Test
+    @DisplayName("getOfferById_whenOfferExists_thenReturnPublicDetailWithoutOwnerEmail")
+    void getOfferById_whenOfferExists_thenReturnPublicDetailWithoutOwnerEmail() {
+        // given
+        Offer offer = OfferAssembler.getPopulatedOffer(TEST_DEFAULT_OFFER_ID);
+        when(offerRepository.findById(TEST_DEFAULT_OFFER_ID)).thenReturn(Optional.of(offer));
+
+        // when
+        OfferView actual = offerService.getOfferById(TEST_DEFAULT_OFFER_ID);
+
+        // then
+        assertEquals(TEST_DEFAULT_OFFER_ID, actual.id());
+        assertEquals(TEST_HOTEL_NAME, actual.hotelName());
+        assertEquals(TEST_EXTERNAL_PHOTO_URL, actual.externalPhotoUrl());
+        assertNull(actual.ownerEmail(), "the public offer detail must not expose the owner email");
     }
     @Test
     @DisplayName("findOfferOwner_whenOfferExists_thenReturnOwnerEmail")

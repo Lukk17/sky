@@ -47,6 +47,7 @@ import static com.lukk.sky.common.test.TestUsers.TEST_OWNER_EMAIL;
 import static com.lukk.sky.common.test.TestUsers.TEST_OWNER_EMAIL_2;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -138,6 +139,8 @@ class OfferIntegrationTest extends AbstractIntegrationTest {
         assertEquals(HttpStatus.OK, actual.getStatusCode());
         assertEquals(2, requireNonNull(actual.getBody()).content().size());
         assertEquals(2, actual.getBody().totalElements());
+        assertEquals(TEST_OWNER_EMAIL, actual.getBody().content().get(0).getOwnerEmail(),
+                "the owner offer list must keep the owner email");
     }
 
     @Test
@@ -159,7 +162,45 @@ class OfferIntegrationTest extends AbstractIntegrationTest {
         assertEquals(HttpStatus.OK, actual.getStatusCode());
         List<OfferDTO> offers = requireNonNull(actual.getBody()).content();
         OfferDTO firstOffer = offers.get(0);
-        assertOfferFields(firstOffer, TEST_HOTEL_NAME);
+        assertOfferFields(firstOffer, TEST_HOTEL_NAME, null);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/search returns matches without the owner email")
+    void search_whenTermMatches_thenReturnMatchesWithoutOwnerEmail() {
+        // given
+        populateDatabase();
+
+        // when
+        ResponseEntity<TestPage<OfferDTO>> actual = restTemplate.exchange(
+                "/api/v1/search?term=" + TEST_HOTEL_NAME,
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<TestPage<OfferDTO>>() {
+                }
+        );
+
+        // then
+        assertEquals(HttpStatus.OK, actual.getStatusCode());
+        List<OfferDTO> offers = requireNonNull(actual.getBody()).content();
+        assertFalse(offers.isEmpty(), "the seeded offers must match the search term");
+        offers.forEach(offer -> assertNull(offer.getOwnerEmail(), "public search must not expose the owner email"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/offers/{id} returns the offer without the owner email")
+    void getOfferById_whenOfferExists_thenOmitOwnerEmail() {
+        // given
+        UUID offerId = populateDatabase().getId();
+
+        // when
+        ResponseEntity<OfferDTO> actual = restTemplate.getForEntity("/api/v1/offers/" + offerId, OfferDTO.class);
+
+        // then
+        assertEquals(HttpStatus.OK, actual.getStatusCode());
+        OfferDTO body = requireNonNull(actual.getBody());
+        assertEquals(TEST_HOTEL_NAME, body.getHotelName());
+        assertNull(body.getOwnerEmail(), "public offer detail must not expose the owner email");
     }
 
     @Test
@@ -458,9 +499,13 @@ class OfferIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void assertOfferFields(OfferDTO actual, String hotelName) {
+        assertOfferFields(actual, hotelName, TEST_OWNER_EMAIL);
+    }
+
+    private void assertOfferFields(OfferDTO actual, String hotelName, String ownerEmail) {
         int equal = 0;
         assertEquals(hotelName, actual.getHotelName());
-        assertEquals(TEST_OWNER_EMAIL, actual.getOwnerEmail());
+        assertEquals(ownerEmail, actual.getOwnerEmail());
         assertEquals(TEST_CITY, actual.getCity());
         assertEquals(TEST_COMMENT, actual.getComment());
         assertEquals(TEST_COUNTRY, actual.getCountry());

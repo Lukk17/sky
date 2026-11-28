@@ -124,6 +124,7 @@ class OfferPublicQueryApiControllerTest {
     void getAllOffers_whenOffersExist_thenReturnPagedOffers() throws Exception {
         // given
         List<OfferDTO> offersDTO = OfferAssembler.getPopulatedOffersDTO();
+        offersDTO.forEach(dto -> dto.setOwnerEmail(null));
         Pageable pageable = PageRequest.of(0, 20);
         when(offerService.getAllOffers(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(OfferAssembler.toOfferViews(offersDTO), pageable, offersDTO.size()));
@@ -135,6 +136,7 @@ class OfferPublicQueryApiControllerTest {
                 .andExpect(status().is2xxSuccessful())
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].hotelName").value(offersDTO.get(0).getHotelName()))
+                .andExpect(jsonPath("$.content[0].ownerEmail").doesNotExist())
                 .andExpect(jsonPath("$.totalElements").value(2));
     }
 
@@ -143,6 +145,7 @@ class OfferPublicQueryApiControllerTest {
     void search_whenTermMatches_thenReturnPagedMatchingOffers() throws Exception {
         // given
         List<OfferDTO> offersDTO = OfferAssembler.getPopulatedOffersDTO();
+        offersDTO.forEach(dto -> dto.setOwnerEmail(null));
         Pageable pageable = PageRequest.of(0, 20);
         when(offerService.searchOffers(eq(TEST_HOTEL_NAME), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(OfferAssembler.toOfferViews(offersDTO), pageable, offersDTO.size()));
@@ -154,6 +157,7 @@ class OfferPublicQueryApiControllerTest {
                 )
                 .andExpect(status().is2xxSuccessful())
                 .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.content[0].ownerEmail").doesNotExist())
                 .andExpect(jsonPath("$.totalElements").value(2));
     }
 
@@ -191,6 +195,7 @@ class OfferPublicQueryApiControllerTest {
     void getOfferById_whenOfferExists_thenReturnIt() throws Exception {
         // given
         OfferDTO offerDTO = OfferAssembler.getPopulatedOfferDTO(TEST_DEFAULT_OFFER_ID);
+        offerDTO.setOwnerEmail(null);
         when(offerService.getOfferById(eq(TEST_DEFAULT_OFFER_ID)))
                 .thenReturn(OfferAssembler.toOfferView(offerDTO));
 
@@ -200,7 +205,8 @@ class OfferPublicQueryApiControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(TEST_DEFAULT_OFFER_ID.toString()))
-                .andExpect(jsonPath("$.hotelName").value(offerDTO.getHotelName()));
+                .andExpect(jsonPath("$.hotelName").value(offerDTO.getHotelName()))
+                .andExpect(jsonPath("$.ownerEmail").doesNotExist());
     }
 
     @Test

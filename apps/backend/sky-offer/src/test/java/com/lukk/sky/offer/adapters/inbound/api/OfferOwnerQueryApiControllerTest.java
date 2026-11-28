@@ -137,6 +137,7 @@ class OfferOwnerQueryApiControllerTest {
                 .andExpect(status().is2xxSuccessful())
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].hotelName").value(offersDTO.get(0).getHotelName()))
+                .andExpect(jsonPath("$.content[0].ownerEmail").value(TEST_OWNER_EMAIL))
                 .andExpect(jsonPath("$.totalElements").value(2));
     }
 

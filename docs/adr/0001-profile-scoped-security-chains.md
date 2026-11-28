@@ -22,7 +22,7 @@ The project recognises exactly four Spring profiles: default, local, prod and te
 
 The test profile is deliberately absent from every production chain. Servlet tests import SharedTestSecurityConfig from the sky-common test fixtures. It lives in src/testFixtures, outside src/main, and defines its own filter chain, JwtDecoder, JwtAuthenticationConverter, and the userJwt and adminJwt helpers. Gateway tests activate default and test for the OIDC chain and local and test for the local chain.
 
-ActiveProfileGuard runs at startup in the servlet services and in the gateway. It rejects any active profile outside the recognised set with an IllegalStateException. Adding a profile is a two-step change: add it to the chain's @Profile expression first, then to ActiveProfileGuard.RECOGNISED_PROFILES.
+ActiveProfileGuard is a profile-independent auto-configuration registered in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, so it loads in every consumer whether or not a security chain claims the active profile. It rejects any active profile outside the recognised set with an IllegalStateException, and it rejects `local` combined with `default` or `prod` before that check, because `local` disables JWT verification and must never run with a deployment chain. Adding a profile is a two-step change: add it to the chain's @Profile expression first, then to ActiveProfileGuard.RECOGNISED_PROFILES.
 
 Method security is enabled once, in MethodSecurityAutoConfiguration, with @EnableMethodSecurity(proxyTargetClass = true). Controllers implement the generated API interfaces, so a @PreAuthorize on an implementation method only applies when the proxy is a class proxy.
 

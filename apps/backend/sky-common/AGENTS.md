@@ -21,13 +21,16 @@ the cosmetic `version` in `build.gradle.kts`.
   differences: `sky.java-library-conventions` applies `sky.java-conventions`, which applies `sky.jacoco-conventions`,
   so this module carries the same 0.90 line and 0.90 branch `jacocoTestCoverageVerification` wired into `check` as the
   four services do. `sky-gateway` depends on it too, so this library now has five consumers, not four.
-- Eleven registered auto-configurations, in the order
+- Fourteen registered auto-configurations, in the order
   `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` lists them:
-  `CorrelationIdAutoConfiguration`, `ApiVersioningAutoConfiguration`, `RestExceptionHandlerAutoConfiguration`,
-  `ResourceServerJwtAutoConfiguration`, `LocalSecurityAutoConfiguration`, `MethodSecurityAutoConfiguration`,
+  `CorrelationIdAutoConfiguration`, `CrossOriginAutoConfiguration`, `ApiVersioningAutoConfiguration`,
+  `RestExceptionHandlerAutoConfiguration`, `ActiveProfileGuard`, `ResourceServerJwtAutoConfiguration`,
+  `SecurityAutoConfiguration`, `LocalSecurityAutoConfiguration`, `MethodSecurityAutoConfiguration`,
   `OpenApiAutoConfiguration`, `OpenApiSecurityAutoConfiguration`, `CommonConfigPropertiesAutoConfiguration`,
   `DatasourceCredentialsAutoConfiguration`, `StartupLogConfig`. That file is the contract: a class not listed
-  there never runs in a consumer, whatever annotations it carries. A second registration file now sits beside it,
+  there never runs in a consumer, whatever annotations it carries. `ActiveProfileGuard` is listed so it loads with
+  no security chain and under an unknown profile, which is the only way it can reject a profile no chain claims.
+  A second registration file now sits beside it,
   `META-INF/spring.factories`, holding the one `FailureAnalyzer` this module ships. A `FailureAnalyzer` is not an
   auto-configuration and Spring Boot still discovers it through `SpringFactoriesLoader`, so it belongs in that file
   and nowhere else.

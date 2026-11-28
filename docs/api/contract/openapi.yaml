@@ -951,6 +951,7 @@ components:
         ownerEmail:
           type: [string, 'null']
           readOnly: true
+          description: Present only in owner responses. Public offer list, detail and search responses omit it.
         roomCapacity:
           type: integer
           format: int64
