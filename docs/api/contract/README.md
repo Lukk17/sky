@@ -37,11 +37,17 @@ The TypeScript client is different: it is committed at [apps/frontend/sky-view/s
 
 Pagination is typed. Collection responses use `OfferPage`, `BookingPage` and `MessagePage`, each with a `content` list of the matching DTO. There is no generic `Page` type in the contract and no generic page wrapper in the generated client.
 
+Every paged operation takes three query parameters, never a single pageable object: `page` is a zero-based integer with a minimum of 0 and a default of 0, `size` is an integer from 1 to 100 with a default of 20, and `sort` is an array of strings with a default of `id,asc`. Each `sort` entry uses the form `property,asc` or `property,desc`, and the parameter repeats for several sort fields.
+
 Validation lives in the contract. Required fields, minimum and maximum lengths, patterns and email formats become Jakarta Bean Validation annotations on the generated classes. A rule is changed in [openapi.yaml](openapi.yaml) and nowhere else. Do not add a second validation rule in a controller or a mapper.
 
-Search is `GET /api/v1/search?term=...`. The `term` query parameter is required, must not be blank, and must be between 1 and 100 characters. A request outside those bounds is answered with 400.
+Search is `GET /api/v1/search?term=...`. The `term` query parameter is required, must not be blank, and must be between 1 and 100 characters. A request outside those bounds is answered with 400. Search also takes the `page`, `size` and `sort` parameters described above.
 
-The contract imports two existing framework types instead of generating copies: `ProblemDetail` maps to `org.springframework.http.ProblemDetail`, and `Pageable` maps to `org.springframework.data.domain.Pageable`.
+Errors use the Spring `ProblemDetail` wire shape at the top level: `type`, `title` and `status` are required, `detail` and `instance` are optional, and a validation failure adds a top-level `field-errors` object whose values are strings keyed by field name. The contract does not nest these fields under a `properties` object. One shared `NotFound` response carries `application/problem+json` with this schema, and every operation references it.
+
+The owner lookup, `GET /api/v1/offers/{offerId}/owner`, returns the owner email as a raw string with content type `text/plain`, not `application/json`. Its 403 and 404 responses remain `application/problem+json`.
+
+The contract imports one existing framework type instead of generating a copy: `ProblemDetail` maps to `org.springframework.http.ProblemDetail`.
 
 ---
 
