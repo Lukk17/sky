@@ -42,9 +42,10 @@ generation guard test.
   [gradle/libs.versions.toml](../gradle/libs.versions.toml) as `openapi-generator`.
 - Plugins: `sky.java-library-conventions` and `sky.web-conventions`. The web conventions supply Spring Web and
   validation, which the generated interfaces and DTOs use. The library conventions make this a plain Java library.
-- Import mappings: `ProblemDetail` maps to `org.springframework.http.ProblemDetail`, and `Pageable` maps to
-  `org.springframework.data.domain.Pageable`. Keep both in the generator configuration rather than declaring copies of
-  those types in the contract.
+- Import mappings: `ProblemDetail` maps to `org.springframework.http.ProblemDetail`, so the contract refers to Spring's
+  own type instead of a generated copy. There is no `Pageable` mapping any more, because page, size and sort are plain
+  query parameters on the six paged operations. The generator still writes a duplicate `ProblemDetail` model despite
+  the mapping, so the build excludes it from the source set and deletes it after generation.
 - Generator options live in [build.gradle.kts](build.gradle.kts): interface-only output, Spring Boot 4, tags as
   interfaces, no default interface methods, springdoc annotations, Jakarta EE, built-in validation, no
   `JsonNullable`, and `additionalModelTypeAnnotations` adding `JsonInclude(NON_NULL)`.
@@ -63,6 +64,10 @@ the generated classes and fails when the contract stops producing the properties
 - `LocalDate` for `BookingDTO.bookedDate`, with no string constraints added to it.
 - `List<OfferDTO>`, `List<BookingDTO>` and `List<MessageDTO>` as the `content` type of the three typed pages.
 - `OffersApi.search` returning `OfferPage` and binding `term` as a `@RequestParam`.
+- All six paged operations binding `page`, `size` and `sort` as query parameters with defaults `0`, `20` and `id,asc`.
+- `OffersApi.getOfferOwner` returning a raw `String` and producing `text/plain`.
+- No generated `Pageable` or `ProblemDetail` model on the classpath, while the typed pages and `PageableObject` and
+  `SortObject` stay.
 - `OwnerOffersApi` exposing every owner operation.
 
 Run it after any contract change:

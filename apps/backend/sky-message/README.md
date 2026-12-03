@@ -27,10 +27,10 @@ Keycloak for one thing only: the signing keys it validates bearer tokens against
 | `POST` | `/api/v1/messages` | Send a new message | `MessageDTO` |
 | `DELETE` | `/api/v1/messages/{messageId}` | Delete a message | |
 
-Pagination. `GET /api/v1/messages/sent` and `GET /api/v1/messages/received` both return a Spring Data `Page<MessageDTO>` envelope. Use the `page` and `size` query parameters to control pagination (default: page 0, size 20):
+Pagination. `GET /api/v1/messages/sent` and `GET /api/v1/messages/received` both return a Spring Data `Page<MessageDTO>` envelope. Use `page`, `size` and the repeated `sort` query parameter to control the page (default: page 0, size 20, `id,asc`):
 
 ```text
-GET /api/v1/messages/received?page=0&size=10
+GET /api/v1/messages/received?page=0&size=10&sort=createdTime,desc
 ```
 
 The response body has the following structure:

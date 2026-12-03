@@ -21,6 +21,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -74,8 +75,10 @@ class MessageIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("GET /api/v1/messages/received returns paged messages addressed to the authenticated user")
     void getReceivedMessages_whenUserHasMessages_thenReturnAll() {
-        // given
-        List<Message> messages = populateDatabaseWithMany();
+        // given: the contract default sort is id,asc, and PostgreSQL orders UUIDs unsigned
+        List<Message> messages = populateDatabaseWithMany().stream()
+                .sorted(Comparator.comparing(Message::getId, UUID_ORDER))
+                .toList();
         HttpHeaders headers = createTestHttpHeaders(RECEIVER_EMAIL);
         HttpEntity<?> request = new HttpEntity<>(headers);
 
@@ -101,8 +104,10 @@ class MessageIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("GET /api/v1/messages/sent returns paged messages sent by the authenticated user")
     void getSentMessages_whenUserHasMessages_thenReturnAll() {
-        // given
-        List<Message> messages = populateDatabaseWithMany();
+        // given: the contract default sort is id,asc, and PostgreSQL orders UUIDs unsigned
+        List<Message> messages = populateDatabaseWithMany().stream()
+                .sorted(Comparator.comparing(Message::getId, UUID_ORDER))
+                .toList();
         HttpHeaders headers = createTestHttpHeaders(SENDER_EMAIL);
         HttpEntity<?> request = new HttpEntity<>(headers);
 
@@ -302,6 +307,15 @@ class MessageIntegrationTest extends AbstractIntegrationTest {
         assertEquals(HttpStatus.CREATED, actual.getStatusCode());
         assertNull(actual.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
     }
+
+    private static final Comparator<UUID> UUID_ORDER = (left, right) -> {
+        int mostSignificant = Long.compareUnsigned(
+                left.getMostSignificantBits(), right.getMostSignificantBits());
+
+        return mostSignificant != 0
+                ? mostSignificant
+                : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    };
 
     private List<Message> populateDatabaseWithMany() {
         List<Message> messages = MessageAssembler.getMessages();

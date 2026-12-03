@@ -4,10 +4,12 @@ import com.lukk.sky.common.openapi.ApiCommonErrorResponses;
 import com.lukk.sky.common.openapi.ApiConflictResponse;
 import com.lukk.sky.common.openapi.ApiDependencyBadGatewayResponse;
 import com.lukk.sky.common.openapi.ApiDependencyUnavailableResponse;
+import com.lukk.sky.common.openapi.ApiNotFoundResponse;
 import com.lukk.sky.common.openapi.ApiSecuredErrorResponses;
 import com.lukk.sky.common.openapi.ApiUnsupportedMediaTypeResponse;
 import com.lukk.sky.common.security.IsUser;
 import com.lukk.sky.common.security.SecurityUtils;
+import com.lukk.sky.common.web.PageRequests;
 import com.lukk.sky.contract.api.OwnerOffersApi;
 import com.lukk.sky.contract.dto.OfferDTO;
 import com.lukk.sky.contract.dto.OfferEditDTO;
@@ -19,8 +21,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -33,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.UUID;
 
 @ApiCommonErrorResponses
@@ -52,8 +55,9 @@ public class OwnerOfferController implements OwnerOffersApi {
     @ApiDependencyUnavailableResponse
     @IsUser
     @Override
-    public ResponseEntity<OfferPage> getOwnedOffers(@PageableDefault(size = 20, sort = "id") Pageable pageable) {
+    public ResponseEntity<OfferPage> getOwnedOffers(Integer page, Integer size, List<String> sort) {
         String ownerEmail = SecurityUtils.currentUserEmail();
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.by("id"));
 
         return ResponseEntity.ok(OfferContractMapper.toPage(offerService.getOwnedOffers(ownerEmail, pageable)));
     }
@@ -81,12 +85,7 @@ public class OwnerOfferController implements OwnerOffersApi {
             responseCode = "200",
             description = "Offer edited",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @ApiConflictResponse
     @ApiUnsupportedMediaTypeResponse
@@ -104,12 +103,7 @@ public class OwnerOfferController implements OwnerOffersApi {
     }
 
     @ApiResponse(responseCode = "204", description = "Offer deleted")
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @ApiConflictResponse
     @IsUser
@@ -131,12 +125,7 @@ public class OwnerOfferController implements OwnerOffersApi {
             responseCode = "200",
             description = "Photo uploaded; updated offer returned with photoUrl",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiResponse(
             responseCode = "413",
             description = "Content Too Large: the upload exceeds the file or gallery limit",
@@ -168,12 +157,7 @@ public class OwnerOfferController implements OwnerOffersApi {
     }
 
     @ApiResponse(responseCode = "204", description = "Photo removed from storage and cleared on the offer")
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @IsUser
     @Override
@@ -194,12 +178,7 @@ public class OwnerOfferController implements OwnerOffersApi {
             responseCode = "200",
             description = "Photo appended to gallery",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiResponse(
             responseCode = "413",
             description = "Content Too Large: the upload exceeds the file or gallery limit",
@@ -235,12 +214,7 @@ public class OwnerOfferController implements OwnerOffersApi {
             responseCode = "200",
             description = "Photo removed",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer or photo not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @IsUser
     @Override
@@ -255,12 +229,7 @@ public class OwnerOfferController implements OwnerOffersApi {
             responseCode = "200",
             description = "Cover updated",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer or photo not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @IsUser
     @Override
@@ -275,12 +244,7 @@ public class OwnerOfferController implements OwnerOffersApi {
             responseCode = "200",
             description = "Gallery reordered",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer or photo not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @IsUser
     @Override

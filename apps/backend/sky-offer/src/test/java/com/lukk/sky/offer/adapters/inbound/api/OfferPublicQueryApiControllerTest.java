@@ -14,6 +14,7 @@ import com.lukk.sky.offer.domain.ports.inbound.OfferService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.test.context.EmbeddedKafka;
@@ -50,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -138,6 +141,31 @@ class OfferPublicQueryApiControllerTest {
                 .andExpect(jsonPath("$.content[0].hotelName").value(offersDTO.get(0).getHotelName()))
                 .andExpect(jsonPath("$.content[0].ownerEmail").doesNotExist())
                 .andExpect(jsonPath("$.totalElements").value(2));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(offerService).getAllOffers(pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
+    }
+
+    @Test
+    @DisplayName("getAllOffers_whenCustomPageSizeAndSort_thenPassThemToTheService")
+    void getAllOffers_whenCustomPageSizeAndSort_thenPassThemToTheService() throws Exception {
+        // given
+        List<OfferDTO> offersDTO = OfferAssembler.getPopulatedOffersDTO();
+        when(offerService.getAllOffers(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(OfferAssembler.toOfferViews(offersDTO), PageRequest.of(2, 5), offersDTO.size()));
+
+        // when / then
+        mvc.perform(
+                        get("/offers")
+                                .param("page", "2")
+                                .param("size", "5")
+                                .param("sort", "hotelName,desc"))
+                .andExpect(status().is2xxSuccessful());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(offerService).getAllOffers(pageableCaptor.capture());
+        assertEquals(PageRequest.of(2, 5, Sort.by(Sort.Order.desc("hotelName"))), pageableCaptor.getValue());
     }
 
     @Test

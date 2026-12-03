@@ -2,9 +2,11 @@ package com.lukk.sky.offer.adapters.inbound.api;
 
 import com.lukk.sky.common.openapi.ApiCommonErrorResponses;
 import com.lukk.sky.common.openapi.ApiDependencyUnavailableResponse;
+import com.lukk.sky.common.openapi.ApiNotFoundResponse;
 import com.lukk.sky.common.openapi.ApiSecuredErrorResponses;
 import com.lukk.sky.common.security.IsUser;
 import com.lukk.sky.common.security.SecurityUtils;
+import com.lukk.sky.common.web.PageRequests;
 import com.lukk.sky.contract.api.OffersApi;
 import com.lukk.sky.contract.dto.OfferDTO;
 import com.lukk.sky.contract.dto.OfferPage;
@@ -16,14 +18,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @ApiCommonErrorResponses
@@ -44,7 +46,9 @@ public class OfferQueryController implements OffersApi {
     @SecurityRequirements
     @ApiDependencyUnavailableResponse
     @Override
-    public ResponseEntity<OfferPage> getAllOffers(@PageableDefault(size = 20, sort = "id") Pageable pageable) {
+    public ResponseEntity<OfferPage> getAllOffers(Integer page, Integer size, List<String> sort) {
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.by("id"));
+
         return ResponseEntity.ok(OfferContractMapper.toPage(offerService.getAllOffers(pageable)));
     }
 
@@ -52,12 +56,7 @@ public class OfferQueryController implements OffersApi {
             responseCode = "200",
             description = "Offer found",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OfferDTO.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @SecurityRequirements
     @ApiDependencyUnavailableResponse
     @Override
@@ -72,7 +71,7 @@ public class OfferQueryController implements OffersApi {
     @SecurityRequirements
     @ApiDependencyUnavailableResponse
     @Override
-    public ResponseEntity<OfferPage> search(String term, @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+    public ResponseEntity<OfferPage> search(String term, Integer page, Integer size, List<String> sort) {
         if (term == null || term.isBlank()) {
             throw new OfferException("Search term must not be blank.");
         }
@@ -82,19 +81,16 @@ public class OfferQueryController implements OffersApi {
                     "Search term must not exceed " + SEARCH_TERM_MAX_LENGTH + " characters.");
         }
 
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.by("id"));
+
         return ResponseEntity.ok(OfferContractMapper.toPage(offerService.searchOffers(term, pageable)));
     }
 
     @ApiResponse(
             responseCode = "200",
             description = "Owner email returned",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = String.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "Offer not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(implementation = String.class)))
+    @ApiNotFoundResponse
     @ApiSecuredErrorResponses
     @IsUser
     @Override
@@ -102,6 +98,6 @@ public class OfferQueryController implements OffersApi {
         log.info("Trying to find owner of offer with ID: {}", offerId);
         String ownerEmail = offerService.findOfferOwner(offerId);
 
-        return ResponseEntity.ok(ownerEmail);
+        return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(ownerEmail);
     }
 }

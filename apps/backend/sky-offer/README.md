@@ -43,7 +43,7 @@ Cluster-internal, no ingress rule of its own, still authenticated:
 
 | Method | Path | Description | Body |
 |---|---|---|---|
-| `GET` | `/api/v1/offers/{offerId}/owner` | Resolve an offer's owner email, called by sky-booking | |
+| `GET` | `/api/v1/offers/{offerId}/owner` | Resolve an offer's owner email, called by sky-booking | `text/plain` |
 
 The edit is a partial update even though the method is `PUT`. Only `id` is required, and a field is written only
 when the payload carries one, so everything you leave out keeps whatever the offer already holds, a stored null
@@ -67,10 +67,10 @@ A second upload replaces the first and deletes the object it replaced, so the bu
 
 All endpoints that return `OfferDTO` (list, search, create, edit, photo upload) populate `photoUrl`: the presigned URL of the uploaded object when the offer has one, `externalPhotoUrl` otherwise, and null when it has neither.
 
-Pagination. `GET /api/v1/offers` and `GET /api/v1/owner/offers` both return a Spring Data `Page<OfferDTO>` envelope. Use the `page` and `size` query parameters to control pagination (default: page 0, size 20):
+Pagination. `GET /api/v1/offers`, `GET /api/v1/search` and `GET /api/v1/owner/offers` all return a Spring Data `Page<OfferDTO>` envelope. Use `page`, `size` and the repeated `sort` query parameter to control the page (default: page 0, size 20, `id,asc`):
 
 ```text
-GET /api/v1/offers?page=0&size=10
+GET /api/v1/offers?page=0&size=10&sort=hotelName,desc
 ```
 
 The response body has the following structure:

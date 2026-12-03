@@ -21,8 +21,7 @@ openApiGenerate {
     )
     importMappings.set(
         mapOf(
-            "ProblemDetail" to "org.springframework.http.ProblemDetail",
-            "Pageable" to "org.springframework.data.domain.Pageable"
+            "ProblemDetail" to "org.springframework.http.ProblemDetail"
         )
     )
     configOptions.set(
@@ -47,6 +46,9 @@ sourceSets {
     main {
         java {
             srcDir(layout.buildDirectory.dir("generated/contract/src/main/java"))
+            // ProblemDetail is imported from Spring's own type, so the generated duplicate
+            // model must never reach the compile classpath or the published jar.
+            exclude("com/lukk/sky/contract/dto/ProblemDetail.java")
         }
     }
 }
@@ -57,6 +59,12 @@ tasks.named("compileJava") {
 
 tasks.named("openApiGenerate") {
     inputs.file(contractFile)
+
+    // openapi-generator 7.26 still writes the model even when it is import-mapped.
+    // Delete it after generation so the file itself cannot ship either.
+    doLast {
+        delete(layout.buildDirectory.dir("generated/contract/src/main/java/com/lukk/sky/contract/dto/ProblemDetail.java"))
+    }
 }
 
 dependencies {

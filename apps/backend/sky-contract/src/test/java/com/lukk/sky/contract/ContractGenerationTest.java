@@ -1,8 +1,11 @@
 package com.lukk.sky.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.lukk.sky.contract.api.BookingsApi;
+import com.lukk.sky.contract.api.MessagesApi;
 import com.lukk.sky.contract.api.OffersApi;
 import com.lukk.sky.contract.api.OwnerOffersApi;
 import com.lukk.sky.contract.dto.BookingDTO;
@@ -21,9 +24,12 @@ import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 class ContractGenerationTest {
@@ -120,6 +126,85 @@ class ContractGenerationTest {
             "setGalleryCover",
             "reorderGalleryPhoto"
         );
+    }
+
+    @Test
+    void pagedOperations_bindPageSizeAndSortQueryParameters() {
+        assertPagingParameters(method(OffersApi.class, "getAllOffers"));
+        assertPagingParameters(method(OffersApi.class, "search"));
+        assertPagingParameters(method(OwnerOffersApi.class, "getOwnedOffers"));
+        assertPagingParameters(method(BookingsApi.class, "getBookedOffers"));
+        assertPagingParameters(method(MessagesApi.class, "getReceivedMessages"));
+        assertPagingParameters(method(MessagesApi.class, "getSentMessages"));
+    }
+
+    @Test
+    void pagedOperations_returnTheTypedPageModel() {
+        assertThat(method(OffersApi.class, "getAllOffers").getGenericReturnType().getTypeName())
+            .isEqualTo("org.springframework.http.ResponseEntity<com.lukk.sky.contract.dto.OfferPage>");
+        assertThat(method(OwnerOffersApi.class, "getOwnedOffers").getGenericReturnType().getTypeName())
+            .isEqualTo("org.springframework.http.ResponseEntity<com.lukk.sky.contract.dto.OfferPage>");
+        assertThat(method(BookingsApi.class, "getBookedOffers").getGenericReturnType().getTypeName())
+            .isEqualTo("org.springframework.http.ResponseEntity<com.lukk.sky.contract.dto.BookingPage>");
+        assertThat(method(MessagesApi.class, "getReceivedMessages").getGenericReturnType().getTypeName())
+            .isEqualTo("org.springframework.http.ResponseEntity<com.lukk.sky.contract.dto.MessagePage>");
+        assertThat(method(MessagesApi.class, "getSentMessages").getGenericReturnType().getTypeName())
+            .isEqualTo("org.springframework.http.ResponseEntity<com.lukk.sky.contract.dto.MessagePage>");
+    }
+
+    @Test
+    void offersApiGetOfferOwner_producesTextPlain() {
+        Method owner = method(OffersApi.class, "getOfferOwner");
+
+        assertThat(owner.getGenericReturnType().getTypeName())
+            .isEqualTo("org.springframework.http.ResponseEntity<java.lang.String>");
+        assertThat(owner.getAnnotation(RequestMapping.class).produces()).contains("text/plain");
+    }
+
+    @Test
+    void generatedModels_doNotShipPageableOrProblemDetail() {
+        assertThatThrownBy(() -> Class.forName("com.lukk.sky.contract.dto.Pageable"))
+            .isInstanceOf(ClassNotFoundException.class);
+        assertThatThrownBy(() -> Class.forName("com.lukk.sky.contract.dto.ProblemDetail"))
+            .isInstanceOf(ClassNotFoundException.class);
+    }
+
+    @Test
+    void typedPageModels_areShipped() throws ClassNotFoundException {
+        assertThat(Class.forName("com.lukk.sky.contract.dto.OfferPage")).isNotNull();
+        assertThat(Class.forName("com.lukk.sky.contract.dto.BookingPage")).isNotNull();
+        assertThat(Class.forName("com.lukk.sky.contract.dto.MessagePage")).isNotNull();
+        assertThat(Class.forName("com.lukk.sky.contract.dto.PageableObject")).isNotNull();
+        assertThat(Class.forName("com.lukk.sky.contract.dto.SortObject")).isNotNull();
+    }
+
+    private static void assertPagingParameters(Method method) {
+        Map<String, Parameter> queryParameters = Arrays.stream(method.getParameters())
+            .filter(parameter -> parameter.isAnnotationPresent(RequestParam.class))
+            .collect(Collectors.toMap(
+                parameter -> parameter.getAnnotation(RequestParam.class).value(),
+                parameter -> parameter));
+
+        assertThat(queryParameters).containsKeys("page", "size", "sort");
+
+        Parameter page = queryParameters.get("page");
+        assertThat(page.getType()).isEqualTo(Integer.class);
+        assertThat(page.getAnnotation(RequestParam.class).defaultValue()).isEqualTo("0");
+
+        Parameter size = queryParameters.get("size");
+        assertThat(size.getType()).isEqualTo(Integer.class);
+        assertThat(size.getAnnotation(RequestParam.class).defaultValue()).isEqualTo("20");
+
+        Parameter sort = queryParameters.get("sort");
+        assertThat(sort.getType()).isEqualTo(List.class);
+        assertThat(sort.getAnnotation(RequestParam.class).defaultValue()).isEqualTo("id,asc");
+    }
+
+    private static Method method(Class<?> type, String methodName) {
+        return Arrays.stream(type.getDeclaredMethods())
+            .filter(method -> method.getName().equals(methodName))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Missing " + type.getSimpleName() + "." + methodName));
     }
 
     private static Method getter(Class<?> type, String property) {

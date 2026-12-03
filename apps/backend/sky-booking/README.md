@@ -24,10 +24,10 @@ steps and a request the domain rejects announces nothing.
 | `POST` | `/api/v1/bookings` | Create a new booking | `BookingPayload` |
 | `DELETE` | `/api/v1/bookings/{bookingId}` | Delete a booking owned by the authenticated user | |
 
-Pagination. `GET /api/v1/user/bookings` returns a Spring Data `Page<BookingDTO>` envelope. Use the `page` and `size` query parameters to control pagination (default: page 0, size 20):
+Pagination. `GET /api/v1/user/bookings` returns a Spring Data `Page<BookingDTO>` envelope. Use `page`, `size` and the repeated `sort` query parameter to control the page (default: page 0, size 20, `id,asc`):
 
 ```text
-GET /api/v1/user/bookings?page=0&size=10
+GET /api/v1/user/bookings?page=0&size=10&sort=bookedDate,desc
 ```
 
 The response body has the following structure:

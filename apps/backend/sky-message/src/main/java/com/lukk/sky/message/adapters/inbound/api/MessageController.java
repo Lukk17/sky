@@ -1,10 +1,12 @@
 package com.lukk.sky.message.adapters.inbound.api;
 
 import com.lukk.sky.common.openapi.ApiCommonErrorResponses;
+import com.lukk.sky.common.openapi.ApiNotFoundResponse;
 import com.lukk.sky.common.openapi.ApiSecuredErrorResponses;
 import com.lukk.sky.common.openapi.ApiUnsupportedMediaTypeResponse;
 import com.lukk.sky.common.security.IsUser;
 import com.lukk.sky.common.security.SecurityUtils;
+import com.lukk.sky.common.web.PageRequests;
 import com.lukk.sky.contract.api.MessagesApi;
 import com.lukk.sky.contract.dto.MessageDTO;
 import com.lukk.sky.contract.dto.MessagePage;
@@ -16,16 +18,16 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @ApiCommonErrorResponses
@@ -61,9 +63,10 @@ public class MessageController implements MessagesApi {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = MessagePage.class)))
     @IsUser
     @Override
-    public ResponseEntity<MessagePage> getReceivedMessages(@PageableDefault(size = 20) Pageable pageable) {
+    public ResponseEntity<MessagePage> getReceivedMessages(Integer page, Integer size, List<String> sort) {
         String userEmail = SecurityUtils.currentUserEmail();
         log.info("Getting received messages for user: {}", userEmail);
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.unsorted());
 
         return ResponseEntity.ok(MessageContractMapper.toPage(
                 messageService.getReceivedMessages(userEmail, pageable)));
@@ -75,20 +78,16 @@ public class MessageController implements MessagesApi {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = MessagePage.class)))
     @IsUser
     @Override
-    public ResponseEntity<MessagePage> getSentMessages(@PageableDefault(size = 20) Pageable pageable) {
+    public ResponseEntity<MessagePage> getSentMessages(Integer page, Integer size, List<String> sort) {
         String userEmail = SecurityUtils.currentUserEmail();
         log.info("Getting sent messages for user: {}", userEmail);
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.unsorted());
 
         return ResponseEntity.ok(MessageContractMapper.toPage(
                 messageService.getSentMessages(userEmail, pageable)));
     }
 
-    @ApiResponse(
-            responseCode = "404",
-            description = "Message not found",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiNotFoundResponse
     @IsUser
     @Override
     @RequestMapping(

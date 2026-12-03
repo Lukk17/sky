@@ -13,6 +13,7 @@ import com.lukk.sky.contract.dto.BookingDTO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -20,6 +21,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.test.context.EmbeddedKafka;
@@ -42,8 +44,10 @@ import static com.lukk.sky.booking.assemblers.BookingAssembler.TEST_DATE;
 import static com.lukk.sky.booking.assemblers.BookingAssembler.TEST_DEFAULT_BOOKED_ID;
 import static com.lukk.sky.booking.assemblers.BookingAssembler.TEST_DEFAULT_OFFER_ID;
 import static com.lukk.sky.common.test.TestUsers.TEST_USER_EMAIL;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -109,6 +113,33 @@ class BookingControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].offerId").value(bookingsDTO.get(0).getOfferId().toString()))
                 .andExpect(jsonPath("$.totalElements").value(2));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(bookingService).getBookedOffersForUser(eq(TEST_USER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
+    }
+
+    @Test
+    @DisplayName("getBookings passes a custom page, size and sort through to the service")
+    void getBookings_whenCustomPageSizeAndSort_thenPassThemToTheService() throws Exception {
+        // given
+        List<BookingDTO> bookingsDTO = BookingAssembler.getPopulatedBookedDTOList();
+        when(bookingService.getBookedOffersForUser(eq(TEST_USER_EMAIL), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(bookingsDTO.stream().map(BookingAssembler::toBookingView).toList(),
+                        PageRequest.of(1, 10), bookingsDTO.size()));
+
+        // when / then
+        mvc.perform(get("/user/bookings")
+                        .param("page", "1")
+                        .param("size", "10")
+                        .param("sort", "bookedDate,desc")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .with(userJwt()))
+                .andExpect(status().is2xxSuccessful());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(bookingService).getBookedOffersForUser(eq(TEST_USER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(1, 10, Sort.by(Sort.Order.desc("bookedDate"))), pageableCaptor.getValue());
     }
 
     @Test

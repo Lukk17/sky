@@ -37,6 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -133,8 +134,10 @@ class BookingIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("getAllBookings returns all bookings for the user in paged response when bookings exist")
     void getAllBookings_whenBookingsExistInDatabase_thenReturnAllBookings() {
-        // given
-        List<Booking> bookings = populateDatabaseWithMany();
+        // given: the contract default sort is id,asc, and PostgreSQL orders UUIDs unsigned
+        List<Booking> bookings = populateDatabaseWithMany().stream()
+                .sorted(Comparator.comparing(Booking::getId, UUID_ORDER))
+                .toList();
         HttpHeaders headers = createTestHttpHeaders();
         HttpEntity<?> request = new HttpEntity<>(headers);
 
@@ -322,6 +325,15 @@ class BookingIntegrationTest extends AbstractIntegrationTest {
     private void clearDatabase() {
         bookingRepository.deleteAll();
     }
+
+    private static final Comparator<UUID> UUID_ORDER = (left, right) -> {
+        int mostSignificant = Long.compareUnsigned(
+                left.getMostSignificantBits(), right.getMostSignificantBits());
+
+        return mostSignificant != 0
+                ? mostSignificant
+                : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
+    };
 
     private static HttpHeaders createTestHttpHeaders() {
         return createTestHttpHeaders(TEST_USER_EMAIL);

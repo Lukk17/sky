@@ -10,6 +10,7 @@ import com.lukk.sky.message.domain.ports.inbound.MessageView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -33,10 +35,12 @@ import java.util.List;
 import static com.lukk.sky.message.assemblers.MessageAssembler.RECEIVER_EMAIL;
 import static com.lukk.sky.message.assemblers.MessageAssembler.SENDER_EMAIL;
 import static com.lukk.sky.message.assemblers.MessageAssembler.TEST_MESSAGE_ID;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -156,6 +160,32 @@ class MessageControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].receiverEmail").value(RECEIVER_EMAIL))
                 .andExpect(jsonPath("$.totalElements").value(2));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(messageService).getReceivedMessages(eq(RECEIVER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
+    }
+
+    @Test
+    @DisplayName("GET /messages/received passes a custom page, size and sort through to the service")
+    void getReceivedMessages_whenCustomPageSizeAndSort_thenPassThemToTheService() throws Exception {
+        // given
+        List<MessageView> messages = MessageAssembler.getMessageViews();
+        when(messageService.getReceivedMessages(eq(RECEIVER_EMAIL), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(messages, PageRequest.of(1, 50), messages.size()));
+
+        // when / then
+        mvc.perform(get("/messages/received")
+                        .param("page", "1")
+                        .param("size", "50")
+                        .param("sort", "created,desc")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .with(jwt().jwt(j -> j.claim("email", RECEIVER_EMAIL)).authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(messageService).getReceivedMessages(eq(RECEIVER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(1, 50, Sort.by(Sort.Order.desc("created"))), pageableCaptor.getValue());
     }
 
     @Test
@@ -184,6 +214,10 @@ class MessageControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].senderEmail").value(SENDER_EMAIL))
                 .andExpect(jsonPath("$.totalElements").value(2));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(messageService).getSentMessages(eq(SENDER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
     }
 
     @Test
