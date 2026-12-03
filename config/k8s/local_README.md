@@ -416,6 +416,8 @@ Both values come from `config/k8s/local/sky-secrets-local.yaml`. The seed is
 idempotent, so rerunning it after a stack restart only resets the passwords, roles,
 client secret and direct access grants it owns.
 
+The seed refuses a non-local `KEYCLOAK_BASE` before it makes any network call, creates a user, or changes a client. This k3d URL passes because its host ends in `.nip.io`, and the Compose `http://keycloak:8080/auth` passes because `keycloak` is an allowed local name. `SEED_ALLOW_REMOTE=true` skips the guard for a deliberate non-local test instance you own. Do not use it against production, because the seed sets known demo passwords and enables direct access grants.
+
 ---
 
 ### 10. Run the Bruno collection

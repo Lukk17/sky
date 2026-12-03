@@ -4,13 +4,44 @@
 // Env: KEYCLOAK_BASE (default http://localhost:5777/auth, via the gateway), EDGE_BASE (default http://localhost:5777),
 //   TLS_INSECURE=1 to skip TLS verification (self-signed Keycloak cert),
 //   KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD (default admin/admin),
-//   KEYCLOAK_CLIENT_ID / KEYCLOAK_CLIENT_SECRET (default sky-backend/dev-only-change-in-prod).
+//   KEYCLOAK_CLIENT_ID / KEYCLOAK_CLIENT_SECRET (default sky-backend/dev-only-change-in-prod),
+//   SEED_ALLOW_REMOTE=true to skip the local-host guard (never against production).
 import { HERE, KEYCLOAK_BASE, EDGE, CLIENT_ID, CLIENT_SECRET, REALM, failures, load, join, basename, ok, fail, req, tokensFor, userToken } from "./lib/http.mjs";
 import { readFileSync, existsSync } from "node:fs";
 
 const INSECURE = process.env.TLS_INSECURE === "1";
 const ADMIN_USER = process.env.KEYCLOAK_ADMIN_USER || "admin";
 const ADMIN_PASSWORD = process.env.KEYCLOAK_ADMIN_PASSWORD || "admin";
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "keycloak", "host.docker.internal", "keycloak.test"]);
+
+function bareHost(host) {
+  return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+}
+
+function isLocalHost(host) {
+  return LOCAL_HOSTS.has(host) || host.endsWith(".localhost") || host.endsWith(".nip.io");
+}
+
+function assertLocalKeycloak() {
+  if (process.env.SEED_ALLOW_REMOTE === "true") return;
+  const allowed = "localhost, 127.0.0.1, ::1, keycloak, host.docker.internal, *.localhost, *.nip.io, keycloak.test";
+  let host;
+  try {
+    host = bareHost(new URL(KEYCLOAK_BASE).hostname.toLowerCase());
+  } catch {
+    console.error(`SEED REFUSED: KEYCLOAK_BASE is not a valid URL: ${KEYCLOAK_BASE}`);
+    console.error(`Allowed hosts: ${allowed}.`);
+    console.error("Set SEED_ALLOW_REMOTE=true to override. Do not use the override against production.");
+    process.exit(1);
+  }
+  if (isLocalHost(host)) return;
+  console.error(`SEED REFUSED: KEYCLOAK_BASE host "${host}" is not a local host.`);
+  console.error("The seed creates demo users with known passwords and enables direct access grants, so it only runs against a local Keycloak.");
+  console.error(`Allowed hosts: ${allowed}.`);
+  console.error("Set SEED_ALLOW_REMOTE=true to override. Do not use the override against production.");
+  process.exit(1);
+}
 
 async function adminToken() {
   const r = await req("POST", `${KEYCLOAK_BASE}/realms/master/protocol/openid-connect/token`, {
@@ -266,4 +297,5 @@ async function main() {
   console.log("SEED OK");
 }
 
+assertLocalKeycloak();
 main().catch((e) => { console.error(`SEED FAILED: ${e.message}`); process.exit(1); });
