@@ -36,8 +36,7 @@ runtime:
       operator: eq
       value: "299.99"
     - expression: res.body.ownerEmail
-      operator: eq
-      value: "lukk@sky.dev"
+      operator: isUndefined
     - expression: res.body.externalPhotoUrl
       operator: eq
       value: "https://images.example.com/grand-hotel-paris-new.jpg"

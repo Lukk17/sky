@@ -16,6 +16,14 @@ const offer = {
   gallery: [],
 };
 
+function futureDateLabel(daysAhead = 30): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysAhead);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${date.getFullYear()}`;
+}
+
 function pageOf(content: unknown[]) {
   return {
     content,
@@ -33,7 +41,7 @@ function pageOf(content: unknown[]) {
 }
 
 async function mockOffers(page, content: unknown[] = [offer]) {
-  await page.route('**/api/v1/offers', (route) => route.fulfill({ json: pageOf(content) }));
+  await page.route(/\/api\/v1\/offers\?/, (route) => route.fulfill({ json: pageOf(content) }));
   await page.route(`**/api/v1/offers/${offerId}`, (route) => route.fulfill({ json: content[0] }));
 }
 
@@ -60,7 +68,7 @@ test('logged-out details never call secured bookings and prompt login', async ({
   await mockLoggedOut(page);
   await mockOffers(page);
   let bookingsHit = false;
-  await page.route('**/api/v1/user/bookings', (route) => {
+  await page.route(/\/api\/v1\/user\/bookings\?/, (route) => {
     bookingsHit = true;
     return route.fulfill({ json: pageOf([]) });
   });
@@ -90,7 +98,7 @@ test('calendar shows red booked day and refreshes after booking without reload',
   await mockLoggedIn(page, 'guest@test.local');
   await mockOffers(page);
   let bookingsCall = 0;
-  await page.route('**/api/v1/user/bookings', (route) => {
+  await page.route(/\/api\/v1\/user\/bookings\?/, (route) => {
     bookingsCall += 1;
     if (bookingsCall === 1) {
       return route.fulfill({ json: pageOf([]) });
@@ -131,7 +139,7 @@ test('day click opens dialog with who plus price and cancel works', async ({ pag
   await mockOffers(page);
   const now2 = new Date();
   const month2 = String(now2.getMonth() + 1).padStart(2, '0');
-  await page.route('**/api/v1/user/bookings', (route) => route.fulfill({ json: pageOf([{ id: 7, offerId, bookedDate: `${now2.getFullYear()}-${month2}-15`, bookingUser: 'guest@test.local', ownerEmail: 'owner@test.local' }]) }));
+  await page.route(/\/api\/v1\/user\/bookings\?/, (route) => route.fulfill({ json: pageOf([{ id: 7, offerId, bookedDate: `${now2.getFullYear()}-${month2}-15`, bookingUser: 'guest@test.local', ownerEmail: 'owner@test.local' }]) }));
   await page.route('**/api/v1/bookings/7', async (route) => {
     if (route.request().method() === 'DELETE') {
       return route.fulfill({ status: 204, body: '' });
@@ -170,7 +178,7 @@ test('duplicate booking date shows friendly taken message without console error'
     }
   });
   await mockOffers(page);
-  await page.route('**/api/v1/user/bookings', (route) => route.fulfill({ json: pageOf([]) }));
+  await page.route(/\/api\/v1\/user\/bookings\?/, (route) => route.fulfill({ json: pageOf([]) }));
   await page.route('**/api/v1/bookings', async (route) => {
     if (route.request().method() === 'POST') {
       return route.fulfill({ status: 409, json: { title: 'Conflict' } });
@@ -179,7 +187,7 @@ test('duplicate booking date shows friendly taken message without console error'
   });
 
   await page.goto(`/offer-details?offerId=${offerId}`);
-  await page.getByTestId('booking-date').fill('01/12/2026');
+  await page.getByTestId('booking-date').fill(futureDateLabel());
   await page.getByTestId('booking-submit').locator('button').click();
   await expect(page.getByTestId('booking-error')).toContainText('already taken');
   expect(errors.filter((t) => t.includes('ERROR') || t.includes('Error in'))).toEqual([]);
