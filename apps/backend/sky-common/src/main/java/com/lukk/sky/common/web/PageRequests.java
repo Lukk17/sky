@@ -21,6 +21,8 @@ public final class PageRequests {
 
     public static final int DEFAULT_SIZE = 20;
 
+    public static final int MAX_SIZE = 100;
+
     private static final String DESCENDING = "desc";
 
     private PageRequests() {
@@ -28,8 +30,8 @@ public final class PageRequests {
 
     /**
      * Builds a page request, falling back to {@link #DEFAULT_PAGE} and {@link #DEFAULT_SIZE} for a
-     * missing or out-of-range index and size, and to {@code defaultSort} when no usable sort
-     * entry arrived.
+     * missing or out-of-range index and size, clamping the size to {@link #MAX_SIZE}, and falling
+     * back to {@code defaultSort} when no usable sort entry arrived.
      *
      * @param page        zero-based page index, or {@code null} when absent
      * @param size        page size, or {@code null} when absent
@@ -43,7 +45,7 @@ public final class PageRequests {
             @Nullable List<String> sort,
             Sort defaultSort) {
         int resolvedPage = page == null || page < DEFAULT_PAGE ? DEFAULT_PAGE : page;
-        int resolvedSize = size == null || size < 1 ? DEFAULT_SIZE : size;
+        int resolvedSize = size == null || size < 1 ? DEFAULT_SIZE : Math.min(size, MAX_SIZE);
         Sort resolvedSort = parseSort(sort);
 
         return PageRequest.of(

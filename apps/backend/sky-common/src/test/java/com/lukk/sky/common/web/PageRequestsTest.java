@@ -26,6 +26,38 @@ class PageRequestsTest {
     }
 
     @Test
+    @DisplayName("of_whenSizeIsMissing_thenUsesTheDefaultTwenty")
+    void of_whenSizeIsMissing_thenUsesTheDefaultTwenty() {
+        // when
+        PageRequest request = PageRequests.of(0, null, List.of("id,asc"), Sort.by("id"));
+
+        // then
+        assertThat(request.getPageSize()).isEqualTo(PageRequests.DEFAULT_SIZE);
+        assertThat(request.getPageSize()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("of_whenSizeIsJustAboveTheMaximum_thenClampsToTheMaximum")
+    void of_whenSizeIsJustAboveTheMaximum_thenClampsToTheMaximum() {
+        // when
+        PageRequest request = PageRequests.of(0, 101, List.of("id,asc"), Sort.by("id"));
+
+        // then
+        assertThat(request.getPageSize()).isEqualTo(PageRequests.MAX_SIZE);
+        assertThat(request.getPageSize()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("of_whenSizeIsVeryLarge_thenClampsToTheMaximum")
+    void of_whenSizeIsVeryLarge_thenClampsToTheMaximum() {
+        // when
+        PageRequest request = PageRequests.of(0, Integer.MAX_VALUE, List.of("id,asc"), Sort.by("id"));
+
+        // then
+        assertThat(request.getPageSize()).isEqualTo(PageRequests.MAX_SIZE);
+    }
+
+    @Test
     @DisplayName("of_whenPageSizeAndSortAreSent_thenUsesThem")
     void of_whenPageSizeAndSortAreSent_thenUsesThem() {
         // when

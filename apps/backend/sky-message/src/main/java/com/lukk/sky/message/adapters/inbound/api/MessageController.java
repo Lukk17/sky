@@ -66,7 +66,7 @@ public class MessageController implements MessagesApi {
     public ResponseEntity<MessagePage> getReceivedMessages(Integer page, Integer size, List<String> sort) {
         String userEmail = SecurityUtils.currentUserEmail();
         log.info("Getting received messages for user: {}", userEmail);
-        PageRequest pageable = PageRequests.of(page, size, sort, Sort.unsorted());
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.by("id"));
 
         return ResponseEntity.ok(MessageContractMapper.toPage(
                 messageService.getReceivedMessages(userEmail, pageable)));
@@ -81,7 +81,7 @@ public class MessageController implements MessagesApi {
     public ResponseEntity<MessagePage> getSentMessages(Integer page, Integer size, List<String> sort) {
         String userEmail = SecurityUtils.currentUserEmail();
         log.info("Getting sent messages for user: {}", userEmail);
-        PageRequest pageable = PageRequests.of(page, size, sort, Sort.unsorted());
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.by("id"));
 
         return ResponseEntity.ok(MessageContractMapper.toPage(
                 messageService.getSentMessages(userEmail, pageable)));

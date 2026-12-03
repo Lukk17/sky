@@ -4,7 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -65,6 +67,35 @@ class GatewayUserWebFilterTest {
 
         // when
         filter.filter(exchange, chain).block();
+
+        // then
+        assertThat(seen[0]).isNull();
+        assertThat(seen[1]).isNull();
+    }
+
+    @Test
+    @DisplayName("strips both headers and sets neither when the context holds only an anonymous token")
+    void filter_whenAnonymousAuthentication_thenSetsNeitherHeader() {
+        // given
+        var request = MockServerHttpRequest.get("/notifyWebsocket")
+                .header(GatewayUserWebFilter.GATEWAY_USER_HEADER, "attacker@evil.test")
+                .header(GatewayUserWebFilter.PROXY_SECRET_HEADER, "attacker-secret")
+                .build();
+        var exchange = MockServerWebExchange.from(request);
+        var anonymous = new AnonymousAuthenticationToken(
+                "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
+        var ctx = new SecurityContextImpl(anonymous);
+        String[] seen = new String[2];
+        GatewayFilterChain chain = e -> {
+            seen[0] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.GATEWAY_USER_HEADER);
+            seen[1] = e.getRequest().getHeaders().getFirst(GatewayUserWebFilter.PROXY_SECRET_HEADER);
+            return Mono.empty();
+        };
+
+        // when
+        filter.filter(exchange, chain)
+                .contextWrite(ReactiveSecurityContextHolder.withSecurityContext(Mono.just(ctx)))
+                .block();
 
         // then
         assertThat(seen[0]).isNull();

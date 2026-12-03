@@ -117,4 +117,61 @@ class ActiveProfileGuardTest {
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("staging"));
     }
+
+    @Test
+    @DisplayName("context_fails_whenTheDefaultProfileIsUnknown")
+    void context_fails_whenTheDefaultProfileIsUnknown() {
+        runner.withPropertyValues("spring.profiles.default=staging")
+                .run(context -> assertThat(context)
+                        .hasFailed()
+                        .getFailure()
+                        .rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("staging"));
+    }
+
+    @Test
+    @DisplayName("context_fails_whenLocalWouldBecomeActiveThroughTheDefaultProfile")
+    void context_fails_whenLocalWouldBecomeActiveThroughTheDefaultProfile() {
+        runner.withPropertyValues("spring.profiles.default=local")
+                .run(context -> assertThat(context)
+                        .hasFailed()
+                        .getFailure()
+                        .rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("local")
+                        .hasMessageContaining("spring.profiles.default"));
+    }
+
+    @Test
+    @DisplayName("context_starts_whenLocalIsActiveExplicitly")
+    void context_starts_whenLocalIsActiveExplicitly() {
+        runner.withPropertyValues("spring.profiles.active=local")
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(ActiveProfileGuard.class));
+    }
+
+    @Test
+    @DisplayName("context_starts_whenTheDefaultProfileIsActiveExplicitly")
+    void context_starts_whenTheDefaultProfileIsActiveExplicitly() {
+        runner.withPropertyValues("spring.profiles.active=default")
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(ActiveProfileGuard.class));
+    }
+
+    @Test
+    @DisplayName("context_fails_whenLocalIsActiveTogetherWithProd")
+    void context_fails_whenLocalIsActiveTogetherWithProd() {
+        runner.withPropertyValues("spring.profiles.active=local,prod")
+                .run(context -> assertThat(context)
+                        .hasFailed()
+                        .getFailure()
+                        .rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("local")
+                        .hasMessageContaining("cannot be combined")
+                        .hasMessageContaining("prod"));
+    }
 }

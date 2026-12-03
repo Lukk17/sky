@@ -23,10 +23,16 @@ public class ActiveProfileGuard {
 
     @PostConstruct
     void rejectUnrecognisedProfiles() {
-        List<String> activeProfiles = Arrays.asList(environment.getActiveProfiles());
-        rejectLocalCombinedWithDeploymentProfile(activeProfiles);
+        String[] activeProfiles = environment.getActiveProfiles();
+        boolean usingDefaultProfiles = activeProfiles.length == 0;
+        List<String> effectiveProfiles = usingDefaultProfiles
+                ? Arrays.asList(environment.getDefaultProfiles())
+                : Arrays.asList(activeProfiles);
 
-        TreeSet<String> unrecognised = new TreeSet<>(activeProfiles);
+        rejectLocalActivatedByDefault(effectiveProfiles, usingDefaultProfiles);
+        rejectLocalCombinedWithDeploymentProfile(effectiveProfiles);
+
+        TreeSet<String> unrecognised = new TreeSet<>(effectiveProfiles);
         unrecognised.removeAll(RECOGNISED_PROFILES);
         if (unrecognised.isEmpty()) {
             return;
@@ -36,7 +42,7 @@ public class ActiveProfileGuard {
         String recognised = RECOGNISED_PROFILES.stream()
                 .sorted()
                 .collect(Collectors.joining(", "));
-        String message = ("Unrecognised active Spring profile(s): %s. No security filter chain claims %s, so the "
+        String message = ("Unrecognised effective Spring profile(s): %s. No security filter chain claims %s, so the "
                 + "application would start behind Spring Boot's fallback chain. Recognised profiles: %s, or none "
                 + "for the default chain. Add the new profile to the main security config's @Profile expression "
                 + "and to ActiveProfileGuard.RECOGNISED_PROFILES, in that order.")
@@ -44,12 +50,24 @@ public class ActiveProfileGuard {
         throw new IllegalStateException(message);
     }
 
-    private static void rejectLocalCombinedWithDeploymentProfile(List<String> activeProfiles) {
-        if (!activeProfiles.contains("local")) {
+    private static void rejectLocalActivatedByDefault(List<String> effectiveProfiles, boolean usingDefaultProfiles) {
+        if (!usingDefaultProfiles || !effectiveProfiles.contains("local")) {
             return;
         }
 
-        List<String> conflicting = activeProfiles.stream()
+        String message = ("The local profile disables JWT verification, so it must not become active through "
+                + "spring.profiles.default. Effective default profiles: %s. Activate local explicitly with "
+                + "SPRING_PROFILES_ACTIVE=local for local development.")
+                .formatted(String.join(", ", effectiveProfiles));
+        throw new IllegalStateException(message);
+    }
+
+    private static void rejectLocalCombinedWithDeploymentProfile(List<String> effectiveProfiles) {
+        if (!effectiveProfiles.contains("local")) {
+            return;
+        }
+
+        List<String> conflicting = effectiveProfiles.stream()
                 .filter(DEPLOYMENT_PROFILES::contains)
                 .sorted()
                 .toList();
@@ -58,8 +76,8 @@ public class ActiveProfileGuard {
         }
 
         String message = ("The local profile disables JWT verification, so it cannot be combined with the "
-                + "deployment chains. Active profiles: %s. Remove local, or remove %s.")
-                .formatted(String.join(", ", activeProfiles), String.join(", ", conflicting));
+                + "deployment chains. Effective profiles: %s. Remove local, or remove %s.")
+                .formatted(String.join(", ", effectiveProfiles), String.join(", ", conflicting));
         throw new IllegalStateException(message);
     }
 }

@@ -120,6 +120,27 @@ class BookingControllerTest {
     }
 
     @Test
+    @DisplayName("getBookings falls back to id ascending when the sort parameter is empty")
+    void getBookings_whenSortIsEmpty_thenFallsBackToIdAscending() throws Exception {
+        // given
+        List<BookingDTO> bookingsDTO = BookingAssembler.getPopulatedBookedDTOList();
+        when(bookingService.getBookedOffersForUser(eq(TEST_USER_EMAIL), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(bookingsDTO.stream().map(BookingAssembler::toBookingView).toList(),
+                        PageRequest.of(0, 20), bookingsDTO.size()));
+
+        // when / then
+        mvc.perform(get("/user/bookings")
+                        .param("sort", "")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .with(userJwt()))
+                .andExpect(status().is2xxSuccessful());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(bookingService).getBookedOffersForUser(eq(TEST_USER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
+    }
+
+    @Test
     @DisplayName("getBookings passes a custom page, size and sort through to the service")
     void getBookings_whenCustomPageSizeAndSort_thenPassThemToTheService() throws Exception {
         // given

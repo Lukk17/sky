@@ -167,6 +167,26 @@ class MessageControllerTest {
     }
 
     @Test
+    @DisplayName("GET /messages/received falls back to id ascending when the sort parameter is empty")
+    void getReceivedMessages_whenSortIsEmpty_thenFallsBackToIdAscending() throws Exception {
+        // given
+        List<MessageView> messages = MessageAssembler.getMessageViews();
+        when(messageService.getReceivedMessages(eq(RECEIVER_EMAIL), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(messages, PageRequest.of(0, 20), messages.size()));
+
+        // when / then
+        mvc.perform(get("/messages/received")
+                        .param("sort", "")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .with(jwt().jwt(j -> j.claim("email", RECEIVER_EMAIL)).authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(messageService).getReceivedMessages(eq(RECEIVER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
+    }
+
+    @Test
     @DisplayName("GET /messages/received passes a custom page, size and sort through to the service")
     void getReceivedMessages_whenCustomPageSizeAndSort_thenPassThemToTheService() throws Exception {
         // given
@@ -214,6 +234,26 @@ class MessageControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content[0].senderEmail").value(SENDER_EMAIL))
                 .andExpect(jsonPath("$.totalElements").value(2));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(messageService).getSentMessages(eq(SENDER_EMAIL), pageableCaptor.capture());
+        assertEquals(PageRequest.of(0, 20, Sort.by("id")), pageableCaptor.getValue());
+    }
+
+    @Test
+    @DisplayName("GET /messages/sent falls back to id ascending when the sort parameter is empty")
+    void getSentMessages_whenSortIsEmpty_thenFallsBackToIdAscending() throws Exception {
+        // given
+        List<MessageView> messages = MessageAssembler.getMessageViews();
+        when(messageService.getSentMessages(eq(SENDER_EMAIL), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(messages, PageRequest.of(0, 20), messages.size()));
+
+        // when / then
+        mvc.perform(get("/messages/sent")
+                        .param("sort", "")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .with(jwt().jwt(j -> j.claim("email", SENDER_EMAIL)).authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         verify(messageService).getSentMessages(eq(SENDER_EMAIL), pageableCaptor.capture());

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.context.request.ServletWebRequest;
 
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,10 +41,14 @@ class SkyRestExceptionHandlerTest {
 
         // then
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(response.getBody()).isInstanceOf(ProblemDetail.class);
 
         ProblemDetail body = (ProblemDetail) response.getBody();
 
+        assertThat(body.getType()).isEqualTo(URI.create("about:blank"));
+        assertThat(body.getTitle()).isEqualTo("Bad Request");
+        assertThat(body.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         assertThat(body.getDetail())
                 .as("the problem detail must state that validation failed")
                 .isEqualTo("Validation failed");

@@ -51,7 +51,7 @@ public class BookingController implements BookingsApi {
     @Override
     public ResponseEntity<BookingPage> getBookedOffers(Integer page, Integer size, List<String> sort) {
         String userEmail = SecurityUtils.currentUserEmail();
-        PageRequest pageable = PageRequests.of(page, size, sort, Sort.unsorted());
+        PageRequest pageable = PageRequests.of(page, size, sort, Sort.by("id"));
 
         return ResponseEntity.ok(BookingContractMapper.toPage(
                 bookingService.getBookedOffersForUser(userEmail, pageable)));

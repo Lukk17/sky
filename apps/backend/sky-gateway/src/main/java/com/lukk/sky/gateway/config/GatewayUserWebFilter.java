@@ -6,6 +6,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -55,6 +56,7 @@ public class GatewayUserWebFilter implements GlobalFilter, Ordered {
         return ReactiveSecurityContextHolder.getContext()
                 .mapNotNull(ctx -> ctx.getAuthentication())
                 .filter(Authentication::isAuthenticated)
+                .filter(authentication -> !(authentication instanceof AnonymousAuthenticationToken))
                 .flatMap(authentication -> Mono.justOrEmpty(principalName(authentication)))
                 .doOnNext(name -> log.debug("gateway WS identity: forwarding notify upgrade as {}", name))
                 .flatMap(name -> chain.filter(strippedExchange.mutate()
