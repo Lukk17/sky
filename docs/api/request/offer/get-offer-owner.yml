@@ -10,13 +10,16 @@ http:
     - name: Authorization
       value: "Bearer {{bearerToken}}"
     - name: Accept
-      value: application/json
+      value: text/plain
 
 runtime:
   assertions:
     - expression: res.status
       operator: eq
       value: "200"
+    - expression: res.headers['content-type']
+      operator: contains
+      value: "text/plain"
     - expression: res.body
       operator: eq
       value: "lukk@sky.dev"

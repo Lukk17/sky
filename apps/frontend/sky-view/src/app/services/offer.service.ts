@@ -8,7 +8,6 @@ import {OwnerOffersService} from '../api-generated/api/ownerOffers.service';
 import {OfferDTO} from '../api-generated/model/offerDTO';
 import {OfferEditDTO} from '../api-generated/model/offerEditDTO';
 import {OfferPage} from '../api-generated/model/offerPage';
-import {Pageable} from '../api-generated/model/pageable';
 
 export interface OfferDraft {
   hotelName: string;
@@ -95,16 +94,14 @@ export class OfferService {
   }
 
   public getAllOffers() {
-    const pageable: Pageable = {} as Pageable;
-    return this.offersService.getAllOffers(pageable, 'body', false).pipe(
+    return this.offersService.getAllOffers(0, 20, ['id,asc'], 'body', false).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getAllOffers()')),
       map((resp: OfferPage) => ResponseHandlerService.handleGetOffersResponse(OfferService.mapPageToOffers(resp)))
     );
   }
 
   public getUserOffers() {
-    const pageable: Pageable = {} as Pageable;
-    return this.ownerOffersService.getOwnedOffers(pageable, 'body', false).pipe(
+    return this.ownerOffersService.getOwnedOffers(0, 20, ['id,asc'], 'body', false).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getUserOffers()')),
       map((resp: OfferPage) => ResponseHandlerService.handleGetOffersResponse(OfferService.mapPageToOffers(resp)))
     );
@@ -133,8 +130,7 @@ export class OfferService {
   }
 
   public searchOffer(searched: string) {
-    const pageable: Pageable = {} as Pageable;
-    return this.offersService.search(searched, pageable, 'body', false).pipe(
+    return this.offersService.search(searched, 0, 20, ['id,asc'], 'body', false).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'searchOffer()')),
       map((resp: OfferPage) => ResponseHandlerService.handleGetOffersResponse(OfferService.mapPageToOffers(resp)))
     );

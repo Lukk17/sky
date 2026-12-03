@@ -45,7 +45,7 @@ describe('BookingService', () => {
     let bookings: Booking[] = [];
     service.getBookedOffers().subscribe((result) => (bookings = result));
 
-    expect(getBookedOffers).toHaveBeenCalledOnceWith(jasmine.any(Object), 'body', false);
+    expect(getBookedOffers).toHaveBeenCalledOnceWith(0, 20, undefined, 'body', false);
     expect(bookings.length).toBe(1);
     expect(bookings[0].id).toBe(bookingDto.id);
     expect(bookings[0].bookedDate).toBe('2026-11-10');

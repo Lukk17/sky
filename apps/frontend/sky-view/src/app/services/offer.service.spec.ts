@@ -56,7 +56,7 @@ describe('OfferService', () => {
     let offers: Offer[] = [];
     service.searchOffer('harbor').subscribe((result) => (offers = result));
 
-    expect(search).toHaveBeenCalledOnceWith('harbor', jasmine.any(Object), 'body', false);
+    expect(search).toHaveBeenCalledOnceWith('harbor', 0, 20, ['id,asc'], 'body', false);
     expect(offers.length).toBe(1);
     expect(offers[0].hotelName).toBe('Harbor');
     expect(offers[0].price).toBe(120.5);
@@ -72,7 +72,7 @@ describe('OfferService', () => {
     let offers: Offer[] = [];
     service.getAllOffers().subscribe((result) => (offers = result));
 
-    expect(getAllOffers).toHaveBeenCalledOnceWith(jasmine.any(Object), 'body', false);
+    expect(getAllOffers).toHaveBeenCalledOnceWith(0, 20, ['id,asc'], 'body', false);
     expect(offers.map((o) => o.hotelName)).toEqual(['Harbor']);
   });
 });

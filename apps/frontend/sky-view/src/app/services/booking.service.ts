@@ -5,7 +5,6 @@ import {Offer} from './offer.service';
 import {BookingsService} from '../api-generated/api/bookings.service';
 import {BookingDTO} from '../api-generated/model/bookingDTO';
 import {BookingPage} from '../api-generated/model/bookingPage';
-import {Pageable} from '../api-generated/model/pageable';
 
 
 @Injectable({
@@ -21,8 +20,7 @@ export class BookingService {
   }
 
   public getBookedOffers() {
-    const pageable: Pageable = {} as Pageable;
-    return this.bookingsService.getBookedOffers(pageable, 'body', false).pipe(
+    return this.bookingsService.getBookedOffers(0, 20, undefined, 'body', false).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getBookedOffers()')),
       map((resp: BookingPage) => ResponseHandlerService.handleGetBookingsResponse(
         resp.content.map((dto) => BookingService.mapBookingDtoToBooking(dto))))

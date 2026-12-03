@@ -5,7 +5,6 @@ import {ResponseHandlerService} from './responseHandler.service';
 import {MessagesService} from '../api-generated/api/messages.service';
 import {MessageDTO} from '../api-generated/model/messageDTO';
 import {MessagePage} from '../api-generated/model/messagePage';
-import {Pageable} from '../api-generated/model/pageable';
 
 @Injectable({
   providedIn: 'root'
@@ -56,8 +55,7 @@ export class MessageService {
   }
 
   getReceived() {
-    const pageable: Pageable = {size: MessageService.PAGE_SIZE};
-    return this.messagesService.getReceivedMessages(pageable, 'body', false).pipe(
+    return this.messagesService.getReceivedMessages(0, MessageService.PAGE_SIZE, undefined, 'body', false).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getReceived()')),
       map((resp: MessagePage) => ResponseHandlerService.handleMessageResponse(
         resp.content.map((dto) => MessageService.mapMessageDtoToMessage(dto))))
@@ -65,8 +63,7 @@ export class MessageService {
   }
 
   getSent() {
-    const pageable: Pageable = {size: MessageService.PAGE_SIZE};
-    return this.messagesService.getSentMessages(pageable, 'body', false).pipe(
+    return this.messagesService.getSentMessages(0, MessageService.PAGE_SIZE, undefined, 'body', false).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getSent()')),
       map((resp: MessagePage) => ResponseHandlerService.handleMessageResponse(
         resp.content.map((dto) => MessageService.mapMessageDtoToMessage(dto))))

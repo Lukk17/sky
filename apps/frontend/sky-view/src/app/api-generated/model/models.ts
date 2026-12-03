@@ -6,7 +6,6 @@ export * from './messagePage';
 export * from './offerDTO';
 export * from './offerEditDTO';
 export * from './offerPage';
-export * from './pageable';
 export * from './pageableObject';
 export * from './photoDTO';
 export * from './problemDetail';

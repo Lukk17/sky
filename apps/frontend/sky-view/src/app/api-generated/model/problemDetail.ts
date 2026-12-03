@@ -10,11 +10,11 @@
 
 
 export interface ProblemDetail { 
+    type: string;
+    title: string;
+    status: number;
     detail?: string;
     instance?: string;
-    properties?: { [key: string]: any | null; };
-    status?: number;
-    title?: string;
-    type?: string;
+    'field-errors'?: { [key: string]: string; };
 }
 

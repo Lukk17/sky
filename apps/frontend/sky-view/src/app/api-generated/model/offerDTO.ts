@@ -16,6 +16,9 @@ export interface OfferDTO {
     description?: string | null;
     comment?: string | null;
     price: number;
+    /**
+     * Present only in owner responses. Public offer list, detail and search responses omit it.
+     */
     readonly ownerEmail?: string | null;
     roomCapacity: number;
     city: string;

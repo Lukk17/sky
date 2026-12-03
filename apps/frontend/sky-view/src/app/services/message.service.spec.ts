@@ -45,7 +45,7 @@ describe('MessageService', () => {
     let messages: Message[] = [];
     service.getReceived().subscribe((result) => (messages = result));
 
-    expect(getReceivedMessages).toHaveBeenCalledOnceWith({size: 500}, 'body', false);
+    expect(getReceivedMessages).toHaveBeenCalledOnceWith(0, 500, undefined, 'body', false);
     expect(messages.length).toBe(1);
     expect(messages[0].id).toBe(messageDto.id!);
     expect(messages[0].createdTime).toBe('2026-11-05T10:00:00');
@@ -60,7 +60,7 @@ describe('MessageService', () => {
     let messages: Message[] = [];
     service.getSent().subscribe((result) => (messages = result));
 
-    expect(getSentMessages).toHaveBeenCalledOnceWith({size: 500}, 'body', false);
+    expect(getSentMessages).toHaveBeenCalledOnceWith(0, 500, undefined, 'body', false);
     expect(messages.map((m) => m.text)).toEqual(['hello']);
   });
 
