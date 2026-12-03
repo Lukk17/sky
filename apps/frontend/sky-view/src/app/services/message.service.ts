@@ -1,6 +1,6 @@
 import {Injectable} from '@angular/core';
 import {catchError, map} from 'rxjs/operators';
-import {shareReplay, switchMap, timer} from 'rxjs';
+import {EMPTY, expand, Observable, reduce, shareReplay, switchMap, timer} from 'rxjs';
 import {ResponseHandlerService} from './responseHandler.service';
 import {MessagesService} from '../api-generated/api/messages.service';
 import {MessageDTO} from '../api-generated/model/messageDTO';
@@ -26,10 +26,10 @@ export class MessageReadStore {
 })
 export class MessageService {
 
-  // Threads are built client-side from the whole inbox, so ask for one big
-  // page: the default size 20 hides older threads and any message past it.
-  // PAGE_SIZE is the inbox page size used by getReceived/getSent; increase only with backend pagination support.
-  private static readonly PAGE_SIZE = 500;
+  // Threads are built client-side from the whole inbox, so page through the
+  // largest page the backend allows instead of relying on the default size 20,
+  // which hides older threads and any message past it.
+  private static readonly PAGE_SIZE = 100;
   public readonly unread$ = timer(0, 5000).pipe(
     switchMap(() => this.getReceived()),
     shareReplay({bufferSize: 1, refCount: true}),
@@ -54,19 +54,30 @@ export class MessageService {
     );
   }
 
+  private collectPages(request: (page: number) => Observable<MessagePage>): Observable<MessageDTO[]> {
+    return request(0).pipe(
+      expand((page) => (page.last ? EMPTY : request((page.number ?? 0) + 1))),
+      reduce((all, page) => all.concat(page.content), [] as MessageDTO[]),
+    );
+  }
+
   getReceived() {
-    return this.messagesService.getReceivedMessages(0, MessageService.PAGE_SIZE, undefined, 'body', false).pipe(
+    return this.collectPages((page) =>
+      this.messagesService.getReceivedMessages(page, MessageService.PAGE_SIZE, undefined, 'body', false)
+    ).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getReceived()')),
-      map((resp: MessagePage) => ResponseHandlerService.handleMessageResponse(
-        resp.content.map((dto) => MessageService.mapMessageDtoToMessage(dto))))
+      map((dtos: MessageDTO[]) => ResponseHandlerService.handleMessageResponse(
+        dtos.map((dto) => MessageService.mapMessageDtoToMessage(dto))))
     );
   }
 
   getSent() {
-    return this.messagesService.getSentMessages(0, MessageService.PAGE_SIZE, undefined, 'body', false).pipe(
+    return this.collectPages((page) =>
+      this.messagesService.getSentMessages(page, MessageService.PAGE_SIZE, undefined, 'body', false)
+    ).pipe(
       catchError((err) => ResponseHandlerService.handleError(err, 'getSent()')),
-      map((resp: MessagePage) => ResponseHandlerService.handleMessageResponse(
-        resp.content.map((dto) => MessageService.mapMessageDtoToMessage(dto))))
+      map((dtos: MessageDTO[]) => ResponseHandlerService.handleMessageResponse(
+        dtos.map((dto) => MessageService.mapMessageDtoToMessage(dto))))
     );
   }
 

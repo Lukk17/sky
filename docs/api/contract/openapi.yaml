@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: sky-api
   version: v1
-  description: >
+  description: >-
     Contract for the sky API. This file is the only published API document and
     the single source of truth for the API surface. It is linted with the
     redocly configuration beside it and generates the backend interfaces and

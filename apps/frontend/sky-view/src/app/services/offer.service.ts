@@ -1,5 +1,5 @@
 import {Injectable} from '@angular/core';
-import {catchError, map, of} from 'rxjs';
+import {catchError, map, Observable, of} from 'rxjs';
 import {switchMap} from 'rxjs/operators';
 
 import {ResponseHandlerService} from './responseHandler.service';
@@ -161,6 +161,12 @@ export class OfferService {
         }
         return this.getAllOffers().pipe(map((offers) => (offers ?? []).find((o) => o.id === id) ?? null));
       }),
+    );
+  }
+
+  public getOfferOwner(offerId: string): Observable<string> {
+    return this.offersService.getOfferOwner(offerId, 'body', false).pipe(
+      catchError((err) => ResponseHandlerService.handleError(err, 'getOfferOwner()'))
     );
   }
 

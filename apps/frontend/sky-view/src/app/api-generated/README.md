@@ -1,6 +1,6 @@
 # sky-api-client@v1
 
-Contract for the sky API. This file is the only published API document and the single source of truth for the API surface. It is linted with the redocly configuration beside it and generates the backend interfaces and DTOs and the Angular client. Each service still serves a springdoc document at runtime for Swagger UI, but that document is not committed. 
+Contract for the sky API. This file is the only published API document and the single source of truth for the API surface. It is linted with the redocly configuration beside it and generates the backend interfaces and DTOs and the Angular client. Each service still serves a springdoc document at runtime for Swagger UI, but that document is not committed.
 
 The version of the OpenAPI document: v1
 

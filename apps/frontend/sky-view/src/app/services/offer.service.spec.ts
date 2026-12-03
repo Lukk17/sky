@@ -75,4 +75,16 @@ describe('OfferService', () => {
     expect(getAllOffers).toHaveBeenCalledOnceWith(0, 20, ['id,asc'], 'body', false);
     expect(offers.map((o) => o.hotelName)).toEqual(['Harbor']);
   });
+
+  it('fetches the owner email from the protected endpoint', () => {
+    const getOfferOwner = jasmine.createSpy('getOfferOwner').and.returnValue(of('owner@test.local'));
+    const offersService = {getOfferOwner} as unknown as OffersService;
+    const service = new OfferService(offersService, {} as OwnerOffersService);
+
+    let ownerEmail = '';
+    service.getOfferOwner(harborDto.id!).subscribe((result) => (ownerEmail = result));
+
+    expect(getOfferOwner).toHaveBeenCalledOnceWith(harborDto.id!, 'body', false);
+    expect(ownerEmail).toBe('owner@test.local');
+  });
 });

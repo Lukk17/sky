@@ -24,7 +24,9 @@
       <div class="facts-row facts-centered">
         <span class="fact-chip"><i class="pi pi-users"></i>{{offer.roomCapacity}} guests</span>
         <span class="fact-chip"><i class="pi pi-map-marker"></i>{{offer.city}}, {{offer.country}}</span>
-        <span class="fact-chip"><i class="pi pi-briefcase"></i>{{offer.ownerEmail}}</span>
+        @if (ownerEmail) {
+          <span class="fact-chip"><i class="pi pi-briefcase"></i>{{ownerEmail}}</span>
+        }
       </div>
       <p-card header="About this place" styleClass="glass-panel glass-card about-card">
         <p class="about-text">{{offer.description}}</p>
@@ -59,7 +61,7 @@
         }
       </p-card>
       @if (!isOwner) {
-        <p-button label="Contact owner" icon="pi pi-comments" styleClass="glass-btn contact-under" (onClick)="messageOwner()" data-testid="message-owner"></p-button>
+        <p-button label="Contact owner" icon="pi pi-comments" styleClass="glass-btn contact-under" [disabled]="!ownerEmail" (onClick)="messageOwner()" data-testid="message-owner"></p-button>
       }
     </aside>
     <div class="fifth empty-right" aria-hidden="true"></div>
