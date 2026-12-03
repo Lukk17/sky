@@ -76,7 +76,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     command: ["start-dev", "--import-realm"]
     volumes:
-      - ../k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro
+      - ../k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
       interval: 5s
@@ -131,7 +131,7 @@ services:
 
   sky-booking:
     build:
-      dockerfile: sky-booking/docker/Dockerfile
+      dockerfile: apps/backend/sky-booking/docker/Dockerfile
       context: ../../
     image: sky-booking:e2e
     networks:
@@ -165,7 +165,7 @@ services:
 
   sky-offer:
     build:
-      dockerfile: sky-offer/docker/Dockerfile
+      dockerfile: apps/backend/sky-offer/docker/Dockerfile
       context: ../../
     image: sky-offer:e2e
     networks:
@@ -202,7 +202,7 @@ services:
 
   sky-message:
     build:
-      dockerfile: sky-message/docker/Dockerfile
+      dockerfile: apps/backend/sky-message/docker/Dockerfile
       context: ../../
     image: sky-message:e2e
     networks:
@@ -230,7 +230,7 @@ services:
 
   sky-notify:
     build:
-      dockerfile: sky-notify/docker/Dockerfile
+      dockerfile: apps/backend/sky-notify/docker/Dockerfile
       context: ../../
     image: sky-notify:e2e
     networks:
@@ -245,6 +245,7 @@ services:
       KAFKA_PORT: "9092"
       OAUTH2_ISSUER_URI: http://keycloak:8080/realms/sky
       SPRING_PROFILES_ACTIVE: default
+      SKY_NOTIFY_PROXY_SECRET: local-e2e-notify-proxy-secret
       SPRING_DEBUG: INFO
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:5554/actuator/health/readiness || exit 1"]
@@ -255,7 +256,7 @@ services:
 
   sky-gateway:
     build:
-      dockerfile: sky-gateway/docker/Dockerfile
+      dockerfile: apps/backend/sky-gateway/docker/Dockerfile
       context: ../../
     image: sky-gateway:e2e
     networks:
@@ -277,6 +278,7 @@ services:
       MESSAGE_URI: http://sky-message:5553
       NOTIFY_URI: http://sky-notify:5554
       SPRING_PROFILES_ACTIVE: local
+      SKY_NOTIFY_PROXY_SECRET: local-e2e-notify-proxy-secret
       SPRING_DEBUG: INFO
       GATEWAY_DEBUG: INFO
     healthcheck:

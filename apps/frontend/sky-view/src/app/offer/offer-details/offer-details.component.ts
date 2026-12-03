@@ -25,6 +25,7 @@ export class OfferDetailsComponent implements OnInit {
   viewDate: Date = new Date();
   isOwner = false;
   isLoggedIn = false;
+  ownerEmail: string | null = null;
   private currentEmail: string | null = null;
   selectedPhotoUrl: string | null = null;
   loadError: string | null = null;
@@ -101,6 +102,7 @@ export class OfferDetailsComponent implements OnInit {
       this.updateOwnership();
       if (this.isLoggedIn) {
         this.getBookings();
+        this.loadOwnerEmail();
       }
       this.cdr.markForCheck();
     },
@@ -154,14 +156,10 @@ export class OfferDetailsComponent implements OnInit {
   }
 
   messageOwner(): void {
-    if (!this.offer) {
+    if (!this.offer || !this.isLoggedIn || !this.ownerEmail) {
       return;
     }
-    if (!this.isLoggedIn) {
-      this.auth.login(this.router.url);
-      return;
-    }
-    this.router.navigate(['/messages'], {queryParams: {with: this.offer.ownerEmail}}).then();
+    this.router.navigate(['/messages'], {queryParams: {with: this.ownerEmail}}).then();
   }
 
   onDayClicked(date: Date): void {
@@ -173,8 +171,29 @@ export class OfferDetailsComponent implements OnInit {
 
   private updateOwnership(): void {
     const email = (this.currentEmail ?? '').trim().toLowerCase();
-    const owner = (this.offer?.ownerEmail ?? '').trim().toLowerCase();
+    const owner = (this.ownerEmail ?? '').trim().toLowerCase();
     this.isOwner = email.length > 0 && owner.length > 0 && email === owner;
+  }
+
+  private loadOwnerEmail(): void {
+    const offerId = this.offer?.id;
+    if (!this.isLoggedIn || !offerId) {
+      this.ownerEmail = null;
+      this.updateOwnership();
+      return;
+    }
+    this.offerService.getOfferOwner(offerId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (email) => {
+        this.ownerEmail = (email ?? '').trim() || null;
+        this.updateOwnership();
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.ownerEmail = null;
+        this.updateOwnership();
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   private dayKey(d: Date): string {
@@ -209,6 +228,7 @@ export class OfferDetailsComponent implements OnInit {
         this.updateOwnership();
         if (this.isLoggedIn) {
           this.getBookings();
+          this.loadOwnerEmail();
         }
       } else if (!this.offer) {
         this.loadError = 'Offer not found';
@@ -221,7 +241,7 @@ export class OfferDetailsComponent implements OnInit {
       }});
   }
 
-  cancelBooking(id: number) {
+  cancelBooking(id: string) {
     if (!this.isLoggedIn) {
       this.auth.login(this.router.url);
       return;
@@ -238,7 +258,7 @@ export class OfferDetailsComponent implements OnInit {
       }});
   }
 
-  deleteBooking(id: number) {
+  deleteBooking(id: string) {
     this.cancelBooking(id);
   }
 

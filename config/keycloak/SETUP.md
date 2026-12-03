@@ -8,35 +8,46 @@ Follow the sections in order the first time. Every command has a PowerShell and 
 
 ### Realm as code
 
-The realm is defined by one file, [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json). That is the only copy in the repository. It lives inside the Keycloak Helm chart because the chart publishes it as a ConfigMap mounted at `/opt/keycloak/data/import`, and the local Docker run below mounts the same directory. There is no copy step and no generated duplicate to keep in sync.
+There are two realm files, and only one of them is safe for production.
 
-What the file defines:
+The production baseline is [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json). The Helm chart publishes it as a ConfigMap mounted at `/opt/keycloak/data/import`, and the chart starts Keycloak with `--import-realm`. It defines the realm, the two realm roles, and the `sky-backend` client. It ships no users and no client secret. The client secret is the placeholder `${SKY_BACKEND_CLIENT_SECRET}`, which Keycloak resolves from the environment at import time. The chart reads that environment variable from the `keycloak-client-secret` key of the `sky-secrets` Secret. The production overlay also enables brute force protection, a password policy, and event logging.
+
+The local demo overlay is [config/k8s/helm/infra/keycloak/files/sky-realm-local.json](../k8s/helm/infra/keycloak/files/sky-realm-local.json). Docker Compose mounts it, the self-contained end-to-end Compose stack mounts it, and the chart selects it from `values-local.yaml`. It carries four demo users, a known local client secret, and direct access grants so the local Bruno password grant works. It is never deployed to production.
+
+The two files share the realm, roles and client shape. Only the local overlay carries users, a literal secret and direct access grants.
+
+What the production baseline defines:
 
 - Realm `sky`, enabled, login with email allowed, self-registration disabled.
 - Realm roles `admin` and `user`.
-- Confidential client `sky-backend` with the standard flow, direct access grants (password grant), and service accounts (client credentials). An audience mapper puts `sky-backend` into every access token's `aud` claim, which the services enforce when `OAUTH2_AUDIENCE=sky-backend` is set.
+- Confidential client `sky-backend` with the standard flow and service accounts (client credentials). Direct access grants (the password grant) are disabled. An audience mapper puts `sky-backend` into every access token's `aud` claim, which the services enforce when `OAUTH2_AUDIENCE=sky-backend` is set.
 - Two redirect URIs on that client, both localhost-only by direction (this project is
   localhost-only): `http://localhost:5777/oauth2/callback` for the oauth2-proxy-style
   path, and `http://localhost:5777/login/oauth2/code/keycloak` for the Spring Security
   default the gateway's `redirect-uri` template produces. `webOrigins` names the
   explicit local origins rather than `+`. A production deploy must override both lists
   with its own public origins and never carry the localhost entries over.
-- Three demo users whose emails match the Flyway demo seed data. The file carries
-  only usernames, emails and realm roles: no password and no client secret is committed.
-  Passwords are set after import by the seed script through the Keycloak admin API
-  (`reset-password` per user in `seed/seed.mjs`), and the `sky-backend` client secret
-  is generated per deploy and set on the imported client as described under
-  [Sourcing the client secret at deploy time](#sourcing-the-client-secret-at-deploy-time).
+- No users. A production realm starts empty.
+- Brute force protection with a failure factor of 5, a 12-character password policy with
+  upper case, lower case, digit, special character, username rejection and a three-entry
+  history, and event logging for user and admin events with a seven-day retention.
 
-Credentials are never committed. The development values below live only in your
-gitignored `sky-secrets-local.yaml` (see [config/k8s/local_README.md](../k8s/local_README.md)
-step 4) and in the seed script's runtime environment:
+The seed script creates the demo users in a local environment, sets their passwords from
+[config/seed/users.json](../seed/users.json), and applies each user's realm roles. It also
+sets the local `sky-backend` client secret and re-enables direct access grants for local
+use. The local Compose overlay carries the same four users so the Compose stack works
+before the seed runs, and the seed keeps them converged afterwards.
+
+Credentials are never committed for production. The development values below live only in
+your gitignored `sky-secrets-local.yaml` (see [config/k8s/local_README.md](../k8s/local_README.md)
+step 4) and in the local demo overlay:
 
 | Username | Email | Password source | Realm roles |
 |---|---|---|---|
-| lukk | lukk@sky.dev | seed script sets `local` via admin API | admin, user |
-| owner | owner@sky.dev | seed script sets `local` via admin API | admin, user |
-| user | user@sky.dev | seed script sets `local` via admin API | admin, user |
+| miami.owner | miami.owner@sky.dev | local overlay and seed script set `local` | user |
+| warsaw.owner | warsaw.owner@sky.dev | local overlay and seed script set `local` | user |
+| lukk | lukk@sky.dev | local overlay and seed script set `local` | admin, user |
+| traveler | traveler@sky.dev | local overlay and seed script set `local` | user |
 
 | What | Value |
 |---|---|
@@ -46,7 +57,11 @@ step 4) and in the seed script's runtime environment:
 | Client | sky-backend |
 | Client secret | per-deploy value in your `sky-secrets-local.yaml`, sourced as below |
 
-Realm, client, roles and users all come out of that one file, so a Keycloak whose database is empty is fully seeded by mounting it. Two places get that for free and need no steps at all: the Helm chart, and the self-contained end-to-end Compose stack in [config/docker/docker-compose.ci.yaml](../docker/docker-compose.ci.yaml), which mounts the same directory at `/opt/keycloak/data/import` and starts with `--import-realm`.
+Realm, client and roles come out of the production file. Users come from the local overlay
+and the seed in local environments. Three places import a realm with no manual steps: the
+Helm chart, the developer Compose stack in [config/docker/docker-compose.yaml](../docker/docker-compose.yaml),
+and the self-contained end-to-end Compose stack in [config/docker/docker-compose.ci.yaml](../docker/docker-compose.ci.yaml).
+The Compose stacks mount the local overlay at `/opt/keycloak/data/import` and start with `--import-realm`.
 
 ---
 
@@ -130,13 +145,13 @@ The commands assume the `InstallationHelper` checkout sits beside this one, so `
 PowerShell:
 
 ```powershell
-docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "${PWD}/config/k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
+docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "${PWD}/config/k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
 ```
 
 Unix shell:
 
 ```bash
-docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "$(pwd)/config/k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
+docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "$(pwd)/config/k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
 ```
 
 `start-dev` keeps everything in an in-memory database, so deleting the container throws the realm away and the next start re-imports it. That is what you want while iterating. The startup log ends with `Realm 'sky' imported` followed by `Import finished successfully`.
@@ -161,7 +176,9 @@ The `issuer` field must read `https://keycloak.test:9443/realms/sky`, which is t
 
 ### The cluster Keycloak imports itself
 
-None of the import sections below apply to a Kubernetes cluster. The chart at [config/k8s/helm/infra/keycloak/](../k8s/helm/infra/keycloak/) ships the same realm file as a ConfigMap, mounts it at `/opt/keycloak/data/import`, and starts Keycloak with `--import-realm`, so the realm and its users exist on pod startup. The cluster runbook is [config/k8s/local_README.md](../k8s/local_README.md), and the cluster issuer is `http://keycloak.127.0.0.1.nip.io/realms/sky`, not the `keycloak.test` one.
+None of the import sections below apply to a Kubernetes cluster. The chart at [config/k8s/helm/infra/keycloak/](../k8s/helm/infra/keycloak/) ships the production realm file as a ConfigMap, mounts it at `/opt/keycloak/data/import`, and starts Keycloak with `--import-realm`, so the realm, the two realm roles and the `sky-backend` client exist on pod startup. The production realm has no users. The local `values-local.yaml` selects the local overlay instead, which carries the four demo users. Either way, the k3d runbook runs the seed after the chart is up to converge the passwords, roles, client secret and direct access grants. The cluster runbook is [config/k8s/local_README.md](../k8s/local_README.md), and the cluster issuer is `http://keycloak.127.0.0.1.nip.io/realms/sky`, not the `keycloak.test` one.
+
+The chart reads the `sky-backend` client secret from the `keycloak-client-secret` key of the `sky-secrets` Secret and passes it to the Keycloak container as `SKY_BACKEND_CLIENT_SECRET`. Keycloak substitutes that value into the realm file at import. The production overlay also runs a post-install and post-upgrade Job that sets the same secret on the client with `kcadm` and turns direct access grants off, so a rotation in `sky-secrets` and the client setting reach an existing realm as well as a fresh one.
 
 It imports once, and only once. `--import-realm` skips a realm that already exists in Keycloak's database, and in the cluster that database is a PostgreSQL StatefulSet on the `keycloak-postgres-pvc` PersistentVolumeClaim which outlives the pod. So a change to the realm file reaches a fresh cluster and is silently ignored by one that has already booted: `helm upgrade` rolls a new pod, the new ConfigMap is mounted, the import runs, and it finds realm `sky` present and does nothing. Three ways to pick the change up, cheapest first:
 
@@ -206,7 +223,7 @@ Invoke-RestMethod -SkipCertificateCheck -Uri "https://keycloak.test:9443/admin/r
 Unix shell:
 
 ```bash
-curl -sk -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @config/k8s/helm/infra/keycloak/files/sky-realm.json https://keycloak.test:9443/admin/realms
+curl -sk -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @config/k8s/helm/infra/keycloak/files/sky-realm-local.json https://keycloak.test:9443/admin/realms
 ```
 
 A 201 with an empty body means the realm was created. A 409 means it already exists, which is safe to ignore. There is no in-place overwrite: delete the realm first if you want a clean re-import.
@@ -218,7 +235,7 @@ A 201 with an empty body means the realm was created. A 409 means it already exi
 An alternative when you have shell access to the container. Replace `keycloak` with your container name if it differs, and replace the `--user` and `--password` values with that instance's administrator.
 
 ```bash
-docker cp config/k8s/helm/infra/keycloak/files/sky-realm.json keycloak:/tmp/sky-realm.json
+docker cp config/k8s/helm/infra/keycloak/files/sky-realm-local.json keycloak:/tmp/sky-realm.json
 ```
 
 ```bash
@@ -237,7 +254,7 @@ For a click-through import instead of the terminal:
 
 1. Open https://keycloak.test:9443/admin and sign in as that instance's administrator, which is admin / admin for the throwaway container and whatever was bootstrapped for the shared local-dev stack.
 2. Open the realm dropdown in the top left (it shows the current realm, usually "master") and click Create realm.
-3. Under Resource file, click Browse and select [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json).
+3. Under Resource file, click Browse and select [config/k8s/helm/infra/keycloak/files/sky-realm-local.json](../k8s/helm/infra/keycloak/files/sky-realm-local.json).
 4. The realm name fills in as "sky" from the file. Click Create.
 5. Verify the result under Realm settings, Clients, Realm roles, and Users.
 
@@ -265,29 +282,47 @@ Expected: realm `sky`, enabled true.
 
 ### Sourcing the client secret at deploy time
 
-The realm file ships no client secret, so importing it creates the `sky-backend`
-client with a server-generated secret nobody knows. Generate your own per deploy
-and set it on the imported client, then use that same value everywhere else
-(`sky-secrets-local.yaml` for oauth2-proxy, `KEYCLOAK_CLIENT_SECRET` for the seed
-script, the Bruno `k8s` environment for the password grant):
+The production realm file carries the placeholder `${SKY_BACKEND_CLIENT_SECRET}`, not
+a secret. The Keycloak Deployment in the chart reads the `keycloak-client-secret` key
+of the `sky-secrets` Secret into that environment variable, so Keycloak substitutes
+the per-deploy value when it imports the realm. Nothing in the repository holds the
+value.
+
+The production overlay also enables a post-install and post-upgrade Job. The Job
+authenticates to the master realm with the `keycloak-admin` and
+`keycloak-admin-password` keys, finds the `sky-backend` client, sets its secret from
+the same `keycloak-client-secret` key, and disables direct access grants. That covers
+a realm that already exists, where `--import-realm` skips the import, and it applies a
+rotated value on the next `helm upgrade`.
+
+Local environments use the same key. The seed script reads it from
+`KEYCLOAK_CLIENT_SECRET` (default `dev-only-change-in-prod`) and sets it on the
+client through the admin API. The local overlay carries that demo value, so
+Compose and CI work before the seed runs, and the k3d runbook runs the seed with
+the `sky-secrets` value so the cluster client matches oauth2-proxy.
+`oauth2-proxy`, the Bruno password grant and the seed must all agree on the value.
+
+To rotate the production secret, change `keycloak-client-secret` in your
+`sky-secrets-local.yaml`, apply the Secret or SealedSecret, and run `helm upgrade`.
+The post-upgrade Job sets the new value on the client. For a local recovery without
+the chart, the admin API path is:
 
 Unix shell:
-
-```bash
-CLIENT_SECRET=$(openssl rand -hex 32)
-```
 
 ```bash
 docker exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server https://localhost:8443 --realm master --user admin --password admin
 ```
 
 ```bash
-CLIENT_UUID=$(docker exec keycloak /opt/keycloak/bin/kcadm.sh get clients -q clientId=sky-backend --fields id --format csv --noquotes)
+CLIENT_UUID=$(docker exec keycloak /opt/keycloak/bin/kcadm.sh get clients -r sky -q clientId=sky-backend --fields id --format csv --noquotes)
 ```
 
 ```bash
-docker exec keycloak /opt/keycloak/bin/kcadm.sh update clients/$CLIENT_UUID -s secret=$CLIENT_SECRET
+docker exec keycloak /opt/keycloak/bin/kcadm.sh update clients/$CLIENT_UUID -r sky -s secret="$CLIENT_SECRET"
 ```
+
+Set `CLIENT_SECRET` in your shell from the `keycloak-client-secret` value, or
+generate a new one and update the `sky-secrets` Secret as well.
 
 PowerShell:
 
@@ -295,10 +330,9 @@ PowerShell:
 $ClientSecret = -join ((1..32 | ForEach-Object { '{0:x2}' -f (Get-Random -Minimum 0 -Maximum 256) }))
 ```
 
-Then run the same `kcadm.sh get` / `update` pair from inside the container with
-`-s secret=$ClientSecret`. Until the three copies agree, oauth2-proxy logins and
-the Bruno password grant fail while JWT validation (which needs no secret) keeps
-working, which is the tell-tale sign the secret was not sourced through.
+Until the three copies agree, oauth2-proxy logins and the Bruno password grant fail
+while JWT validation (which needs no secret) keeps working, which is the tell-tale
+sign the secret was not sourced through.
 
 ### Generating the development TLS material per machine
 
@@ -376,7 +410,7 @@ Unix shell:
 curl -sk -H "Authorization: Bearer $TOKEN" https://keycloak.test:9443/admin/realms/sky/users
 ```
 
-Expected: `lukk`, `owner`, and `user`, matching the credentials table at the top of this document.
+Expected: `lukk`, `miami.owner`, `warsaw.owner` and `traveler`, matching the credentials table at the top of this document.
 
 ---
 
@@ -387,13 +421,13 @@ This is the same password grant the Bruno collection runs in `auth/get-token.yml
 PowerShell:
 
 ```powershell
-Invoke-RestMethod -SkipCertificateCheck -Uri "https://keycloak.test:9443/realms/sky/protocol/openid-connect/token" -Method Post -ContentType "application/x-www-form-urlencoded" -Body "grant_type=password&client_id=sky-backend&client_secret=$ClientSecret&username=owner&password=local" | Select-Object access_token, token_type, expires_in
+Invoke-RestMethod -SkipCertificateCheck -Uri "https://keycloak.test:9443/realms/sky/protocol/openid-connect/token" -Method Post -ContentType "application/x-www-form-urlencoded" -Body "grant_type=password&client_id=sky-backend&client_secret=$ClientSecret&username=lukk&password=local" | Select-Object access_token, token_type, expires_in
 ```
 
 Unix shell:
 
 ```bash
-curl -sk -d "grant_type=password&client_id=sky-backend&client_secret=$CLIENT_SECRET&username=owner&password=local" https://keycloak.test:9443/realms/sky/protocol/openid-connect/token
+curl -sk -d "grant_type=password&client_id=sky-backend&client_secret=$CLIENT_SECRET&username=lukk&password=local" https://keycloak.test:9443/realms/sky/protocol/openid-connect/token
 ```
 
 A non-empty `access_token` confirms the realm issues tokens. `expires_in` is 300 seconds, which is why the collection re-runs the token request rather than caching one.
@@ -425,13 +459,13 @@ Look up the internal id first.
 PowerShell:
 
 ```powershell
-$userId = (Invoke-RestMethod -SkipCertificateCheck -Uri "https://keycloak.test:9443/admin/realms/sky/users?username=owner" -Headers @{ Authorization = "Bearer $token" })[0].id
+$userId = (Invoke-RestMethod -SkipCertificateCheck -Uri "https://keycloak.test:9443/admin/realms/sky/users?username=lukk" -Headers @{ Authorization = "Bearer $token" })[0].id
 ```
 
 Unix shell:
 
 ```bash
-USER_ID=$(curl -sk -H "Authorization: Bearer $TOKEN" "https://keycloak.test:9443/admin/realms/sky/users?username=owner" | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['id'])")
+USER_ID=$(curl -sk -H "Authorization: Bearer $TOKEN" "https://keycloak.test:9443/admin/realms/sky/users?username=lukk" | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['id'])")
 ```
 
 Then set the password.
@@ -460,7 +494,7 @@ Every service image already does this, the gateway included: each `docker/Docker
 
 That file is a copy of the authority the `local-dev` stack generates at `local-dev/auth/certificates/localhost/localhost-ca.crt`, regenerated by `generate-certificates.sh` in that directory. Only the authority is copied here, never either private key. Because the images trust the authority rather than the leaf, reissuing the leaf needs no image rebuild; reissuing the authority does.
 
-The two approaches below are for a service started with `./gradlew bootRun` on the host, which runs on your own JDK and knows nothing about the image's `cacerts`. Even then you only need them when the host run is not under the `local` profile: under `local`, `LocalSecurityAutoConfiguration` in `sky-common` installs `UnverifiedJwtDecoder`, nothing ever fetches the JWKS, and the certificate never comes up. Approach B is the one to pick, because it is the only one that adds to the JDK's trust store rather than replacing it.
+The two approaches below are for a service started with `./apps/backend/gradlew -p apps/backend bootRun` on the host, which runs on your own JDK and knows nothing about the image's `cacerts`. Even then you only need them when the host run is not under the `local` profile: under `local`, `LocalSecurityAutoConfiguration` in `sky-common` installs `UnverifiedJwtDecoder`, nothing ever fetches the JWKS, and the certificate never comes up. Approach B is the one to pick, because it is the only one that adds to the JDK's trust store rather than replacing it.
 
 There used to be a third approach here: generate a PKCS12 truststore under [config/docker/certs/](../docker/certs/) and point the compose services at it with `-Djavax.net.ssl.trustStore` through `JAVA_TOOL_OPTIONS`. It is gone, and deliberately so. That property replaces the JVM trust store outright rather than adding to it, so those containers ended up trusting the local Keycloak certificate and no public authority at all, which breaks every outbound TLS call to anything else. [config/docker/docker-compose.yaml](../docker/docker-compose.yaml) no longer mounts a truststore or sets `JAVA_TOOL_OPTIONS`, and neither should be reintroduced. The leftover `config/docker/certs/sky-truststore.p12` on your disk is unused and gitignored; nothing reads it.
 
@@ -499,13 +533,13 @@ keytool -importcert -noprompt -alias local-dev-ca -file config/keycloak/certs/lo
 Point the service at it at startup. The profile is left off on purpose: under `local` there would be no JWKS fetch to secure. PowerShell:
 
 ```powershell
-.\gradlew.bat :sky-offer:bootRun -Djavax.net.ssl.trustStore=local-truststore.jks -Djavax.net.ssl.trustStorePassword=changeit
+.\apps/backend\gradlew.bat :sky-offer:bootRun -Djavax.net.ssl.trustStore=local-truststore.jks -Djavax.net.ssl.trustStorePassword=changeit
 ```
 
 Unix shell:
 
 ```bash
-./gradlew :sky-offer:bootRun -Djavax.net.ssl.trustStore=local-truststore.jks -Djavax.net.ssl.trustStorePassword=changeit
+./apps/backend/gradlew -p apps/backend :sky-offer:bootRun -Djavax.net.ssl.trustStore=local-truststore.jks -Djavax.net.ssl.trustStorePassword=changeit
 ```
 
 #### Approach B, the JDK cacerts store
@@ -585,4 +619,5 @@ The environment variable name is deliberately provider-neutral, so pointing the 
 | [config/local-dev/e2e-stack_README.md](../local-dev/e2e-stack_README.md) | The self-contained Compose stack and the Bruno gate CI runs on it |
 | [config/k8s/local_README.md](../k8s/local_README.md) | Local Kubernetes cluster on k3d: bring-up, verification, teardown |
 | [config/k8s/helm/helm_README.md](../k8s/helm/helm_README.md) | Chart-by-chart reference, secret key inventory, upgrades |
-| [docs/api/README.md](../../docs/api/README.md) | Bruno collection and OpenAPI specs |
+| [docs/api/README.md](../../docs/api/README.md) | Bruno collection and the API contract |
+

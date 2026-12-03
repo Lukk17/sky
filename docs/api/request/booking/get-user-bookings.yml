@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{bookingUrl}}/api/v1/user/bookings?page=0&size=20"
+  url: "{{bookingUrl}}/api/v1/user/bookings?page=0&size=20&sort=id,asc"
   headers:
     - name: Authorization
       value: "Bearer {{bearerToken}}"
@@ -13,6 +13,13 @@ http:
       value: application/json
 
 runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns bookings sorted by id ascending", function () {
+          const ids = res.body.content.map((booking) => booking.id);
+          expect(ids).to.eql(ids.slice().sort());
+        });
   assertions:
     - expression: res.status
       operator: eq

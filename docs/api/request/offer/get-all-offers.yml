@@ -5,12 +5,19 @@ info:
 
 http:
   method: GET
-  url: "{{offerUrl}}/api/v1/offers?page=0&size=20"
+  url: "{{offerUrl}}/api/v1/offers?page=0&size=20&sort=id,asc"
   headers:
     - name: Accept
       value: application/json
 
 runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns offers sorted by id ascending", function () {
+          const ids = res.body.content.map((offer) => offer.id);
+          expect(ids).to.eql(ids.slice().sort());
+        });
   assertions:
     - expression: res.status
       operator: eq

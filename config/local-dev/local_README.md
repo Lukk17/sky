@@ -17,8 +17,8 @@ Development-only, non-secret, intentionally committed values. Real environments 
 | Gateway | http://localhost:5777 | single edge for API, Keycloak (`/auth`) and store (`/s3`) |
 | Frontend | http://localhost:4200 | demo UI |
 | Keycloak | http://localhost:5777/auth (via gateway) | admin / admin for the console, realm `sky` |
-| Keycloak realm users | http://localhost:5777/auth/realms/sky | lukk / test1234, owner / owner, user / user |
-| Keycloak client | `sky-backend` | secret `dev-only-change-in-prod` |
+| Keycloak realm users | http://localhost:5777/auth/realms/sky | lukk / local, miami.owner / local, warsaw.owner / local, traveler / local |
+| Keycloak client | `sky-backend` | local demo secret `dev-only-change-in-prod`, or your `keycloak-client-secret` value |
 | PostgreSQL | compose network only, no host port | database `sky`, user postgres, password local |
 | Object store S3 API | http://localhost:5777/s3 (via gateway) | root / localdev |
 | Kafka | compose network only, no host port | no authentication |
@@ -29,26 +29,42 @@ The object-store password is `localdev` rather than `local` because MinIO refuse
 HINT: MINIO_ROOT_USER length should be at least 3, and MINIO_ROOT_PASSWORD length at least 8 characters
 ```
 
-`keycloak.test` must resolve to `127.0.0.1` in your hosts file (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts` on Windows). The four services default to `OAUTH2_ISSUER_URI=https://keycloak.test:9443/realms/sky`, so a bare `./gradlew :sky-offer:bootRun` works without exporting anything.
+`keycloak.test` must resolve to `127.0.0.1` in your hosts file (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts` on Windows). The four services default to `OAUTH2_ISSUER_URI=https://keycloak.test:9443/realms/sky`, so a bare `./apps/backend/gradlew -p apps/backend :sky-offer:bootRun` works without exporting anything.
+
+---
+
+### 0. Verify host DNS
+
+Run first, before starting anything. It checks `localhost`, wildcard `*.localhost` subdomains and `keycloak.test` resolve to loopback, and reports whether the gateway edge answers:
+
+```bash
+bash config/scripts/verify-host-dns.sh
+```
+
+A DNS failure exits 1 and names the fix, usually a hosts-file entry. Host-run services need `keycloak.test` for the default issuer `https://keycloak.test:9443/realms/sky`, while the Compose gateway stack itself needs no hosts entry. Gateway ports are reported without failing in this mode. After the stack is up, rerun with the strict flag:
+
+```bash
+bash config/scripts/verify-host-dns.sh --require-gateway
+```
 
 ---
 
 ### 1. Start Keycloak
 
-Keycloak serves HTTPS on host port 9443 using the development keypair the `local-dev` stack generates at `local-dev/auth/certificates/localhost/`, and imports the `sky` realm from the chart's realm file at [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json). That file is the only copy of the realm in the repository.
+Keycloak serves HTTPS on host port 9443 using the development keypair the `local-dev` stack generates at `local-dev/auth/certificates/localhost/`, and imports the `sky` realm from the local demo overlay at [config/k8s/helm/infra/keycloak/files/sky-realm-local.json](../k8s/helm/infra/keycloak/files/sky-realm-local.json). The production realm file is [config/k8s/helm/infra/keycloak/files/sky-realm.json](../k8s/helm/infra/keycloak/files/sky-realm.json); it has no demo users and is used by the Helm chart.
 
 The commands below assume the `InstallationHelper` checkout sits beside this one, so `../InstallationHelper` resolves from the repository root. The private key stays in that project and is never copied here. Only the certificate authority is committed in this repository, at [config/keycloak/certs/localhost-ca.crt](../keycloak/certs/localhost-ca.crt), because a Docker build context cannot read a path outside the repository and the service images need the trust anchor at build time.
 
 PowerShell:
 
 ```powershell
-docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "${PWD}/config/k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
+docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "${PWD}/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "${PWD}/config/k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
 ```
 
 Unix shell:
 
 ```bash
-docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "$(pwd)/config/k8s/helm/infra/keycloak/files:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
+docker run -d --name keycloak -p 9443:8443 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=https://keycloak.test:9443 -e KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls.crt -e KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls.key -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.crt:/opt/keycloak/conf/tls.crt:ro" -v "$(pwd)/../InstallationHelper/local-dev/auth/certificates/localhost/localhost.key:/opt/keycloak/conf/tls.key:ro" -v "$(pwd)/config/k8s/helm/infra/keycloak/files/sky-realm-local.json:/opt/keycloak/data/import/sky-realm.json:ro" quay.io/keycloak/keycloak:26.5.7 start-dev --import-realm
 ```
 
 Confirm the issuer matches what the services expect:
@@ -81,7 +97,7 @@ docker exec sky-postgres pg_isready -U postgres -d sky
 
 ### 3. Start the object store
 
-`sky-offer` stores offer photos here. The only requirement is an S3-compatible endpoint on port 9070. The bucket is created on startup by [sky-offer/src/main/java/com/lukk/sky/offer/config/S3Config.java](../../sky-offer/src/main/java/com/lukk/sky/offer/config/S3Config.java), so no bucket-init step is needed.
+`sky-offer` stores offer photos here. The only requirement is an S3-compatible endpoint on port 9070. The bucket is created on startup by [sky-offer/src/main/java/com/lukk/sky/offer/config/S3Config.java](../../apps/backend/sky-offer/src/main/java/com/lukk/sky/offer/config/S3Config.java), so no bucket-init step is needed.
 
 Two implementations both satisfy it, and the application cannot tell them apart:
 
@@ -128,7 +144,7 @@ The health path differs between the two, so do not reach for `/minio/health/live
 
 The OAuth2 resource server fetches the JWKS over HTTPS, and the JVM rejects the certificate with a PKIX path validation error until the authority that issued it is trusted. Never disable TLS validation in committed code.
 
-Every image in this repository already trusts it, the gateway included: each `docker/Dockerfile` imports [config/keycloak/certs/localhost-ca.crt](../keycloak/certs/localhost-ca.crt) under the alias `local-dev-ca` into the JRE `cacerts` store at build time, next to the public certificate authorities rather than instead of them. Trusting the authority rather than the leaf means a reissued leaf needs no image rebuild. So the whole Docker Compose stack needs nothing extra, and this step is only for a service you start with `./gradlew bootRun` on the host, which uses your own JDK's trust store.
+Every image in this repository already trusts it, the gateway included: each `docker/Dockerfile` imports [config/keycloak/certs/localhost-ca.crt](../keycloak/certs/localhost-ca.crt) under the alias `local-dev-ca` into the JRE `cacerts` store at build time, next to the public certificate authorities rather than instead of them. Trusting the authority rather than the leaf means a reissued leaf needs no image rebuild. So the whole Docker Compose stack needs nothing extra, and this step is only for a service you start with `./apps/backend/gradlew -p apps/backend bootRun` on the host, which uses your own JDK's trust store.
 
 The full procedure, with PowerShell and Unix variants for `openssl` and `keytool`, is in [config/keycloak/SETUP.md](../keycloak/SETUP.md).
 
@@ -136,7 +152,7 @@ The full procedure, with PowerShell and Unix variants for `openssl` and `keytool
 
 ### Option A, run everything in Docker Compose
 
-[config/docker/docker-compose.yaml](../docker/docker-compose.yaml) starts the whole app with one command: PostgreSQL, Keycloak (realm `sky` imported, issuer `http://localhost:5777/auth/realms/sky`), the floci object store, Kafka, the four services, the gateway, the containerized frontend, and a one-shot seed job that loads the demo dataset from [seed/](../../seed/). Only the gateway (`5777`) and the frontend (`4200`) publish host ports; postgres, kafka, keycloak and floci are reachable only over the compose network, so this stack no longer collides with another local-dev compose stack holding those ports. Keycloak answers through the gateway at `http://localhost:5777/auth` and the object store at `http://localhost:5777/s3`, both plain HTTP, so there is no certificate to trust and no hosts file entry to add.
+[config/docker/docker-compose.yaml](../docker/docker-compose.yaml) starts the whole app with one command: PostgreSQL, Keycloak (realm `sky` imported, issuer `http://localhost:5777/auth/realms/sky`), the floci object store, Kafka, the four services, the gateway, the containerized frontend, and a one-shot seed job that loads the demo dataset from [config/seed/](../seed/). Only the gateway (`5777`) and the frontend (`4200`) publish host ports; postgres, kafka, keycloak and floci are reachable only over the compose network, so this stack no longer collides with another local-dev compose stack holding those ports. Keycloak answers through the gateway at `http://localhost:5777/auth` and the object store at `http://localhost:5777/s3`, both plain HTTP, so there is no certificate to trust and no hosts file entry to add.
 
 Start the stack:
 
@@ -171,13 +187,13 @@ Useful when you are changing one service and want a fast edit-run loop.
 Unix shell:
 
 ```bash
-./gradlew :sky-offer:bootRun --args='--spring.profiles.active=local'
+./apps/backend/gradlew -p apps/backend :sky-offer:bootRun --args='--spring.profiles.active=local'
 ```
 
 PowerShell:
 
 ```powershell
-.\gradlew.bat :sky-offer:bootRun --args='--spring.profiles.active=local'
+.\apps/backend\gradlew.bat :sky-offer:bootRun --args='--spring.profiles.active=local'
 ```
 
 The `local` profile turns on the Flyway repeatable demo seed. The datasource, Kafka, S3, and issuer defaults live in each service's `application.yaml`, and the defaults already point at the host addresses in the table above, except for two:
@@ -197,28 +213,42 @@ docker compose -f config/docker/docker-compose.yaml up -d kafka
 
 ---
 
+### Run the end-to-end suite
+
+[config/scripts/run-e2e.sh](../scripts/run-e2e.sh) runs the Bruno collection against a freshly built Compose stack. It stops any existing stack, builds and starts the services, waits for the gateway health endpoint, loads the seed dataset, runs `bru run -r --env local`, and always stops the stack on exit. It keeps named volumes and never runs a global prune, so images, build cache and unrelated volumes stay put.
+
+```bash
+bash config/scripts/run-e2e.sh
+```
+
+The seed loads 4 users, 12 offers, 21 bookings and 24 messages, plus one photo per owned offer.
+
+The unit and integration suites use Testcontainers for PostgreSQL and Kafka. Testcontainers Ryuk removes those test containers when the JVM exits, including after a failed run, so no test database or broker survives the suite. The e2e runner is a separate path and does not use Testcontainers.
+
+---
+
 ### Building the images by hand
 
-Compose builds the images for you and tags each one twice from a single build. Build one on its own when you want to push it or import it into a cluster, and carry both tags by hand too: the version tag records what is inside, and `latest` is what the Compose stack runs and what the local Helm overlays expect on a cluster node. A local tag carries no leading `v`, unlike a published one, and `SKY_VERSION` overrides the version Compose uses. Every build runs from the repository root, not from the module directory, because the Dockerfile copies `settings.gradle.kts`, `buildSrc`, and `sky-common` alongside the service.
+Compose builds the images for you and tags each one twice from a single build. Build one on its own when you want to push it or import it into a cluster, and carry both tags by hand too: the version tag records what is inside, and `latest` is what the Compose stack runs and what the local Helm overlays expect on a cluster node. A local tag carries no leading `v`, unlike a published one, and `SKY_VERSION` overrides the version Compose uses. Every build runs from the repository root and uses the repository root as the Docker context, not `apps/backend`, because the Dockerfiles copy `apps/backend` and, for `sky-offer`, `sky-booking` and `sky-message`, `docs/api/contract`. `sky-notify` and `sky-gateway` copy only `apps/backend`.
 
 ```bash
-docker build . -f sky-offer/docker/Dockerfile -t sky-offer:2.0.0 -t sky-offer:latest
+docker build . -f apps/backend/sky-offer/docker/Dockerfile -t sky-offer:2.0.0 -t sky-offer:latest
 ```
 
 ```bash
-docker build . -f sky-booking/docker/Dockerfile -t sky-booking:2.0.0 -t sky-booking:latest
+docker build . -f apps/backend/sky-booking/docker/Dockerfile -t sky-booking:2.0.0 -t sky-booking:latest
 ```
 
 ```bash
-docker build . -f sky-message/docker/Dockerfile -t sky-message:2.0.0 -t sky-message:latest
+docker build . -f apps/backend/sky-message/docker/Dockerfile -t sky-message:2.0.0 -t sky-message:latest
 ```
 
 ```bash
-docker build . -f sky-notify/docker/Dockerfile -t sky-notify:2.0.0 -t sky-notify:latest
+docker build . -f apps/backend/sky-notify/docker/Dockerfile -t sky-notify:2.0.0 -t sky-notify:latest
 ```
 
 ```bash
-docker build . -f sky-gateway/docker/Dockerfile -t sky-gateway:2.0.0 -t sky-gateway:latest
+docker build . -f apps/backend/sky-gateway/docker/Dockerfile -t sky-gateway:2.0.0 -t sky-gateway:latest
 ```
 
 To run them outside compose, put them on one network so they can resolve each other by container name:
@@ -289,4 +319,5 @@ docker images -a --filter "reference=sky-*" --format "{{.ID}}" | xargs -r docker
 | [config/k8s/helm/helm_README.md](../k8s/helm/helm_README.md) | Chart-by-chart reference, secret key inventory, upgrades |
 | [config/k8s/k8s_README.md](../k8s/k8s_README.md) | Operating a running cluster with kubectl |
 | [config/keycloak/SETUP.md](../keycloak/SETUP.md) | Keycloak realm, import, certificate trust, users, tokens |
-| [docs/api/README.md](../../docs/api/README.md) | Bruno collection and OpenAPI specs |
+| [docs/api/README.md](../../docs/api/README.md) | Bruno collection and the API contract |
+
